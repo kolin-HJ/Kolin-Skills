@@ -183,6 +183,38 @@ class HeavyJobsGuardTests(unittest.TestCase):
             with self.subTest(tool_input=tool_input):
                 result = invoke(BASH_GUARD, tool_input, "--client", "codex", turn_id="t", hook_event_name="PreToolUse")
                 self.assertEqual(result.returncode, 0)
+        codex_heavy = invoke(BASH_GUARD, {"command": "pnpm check"}, "--client", "codex", turn_id="t", hook_event_name="PreToolUse")
+        codex_out = json.loads(codex_heavy.stdout)["hookSpecificOutput"]
+        self.assertEqual(codex_out["permissionDecision"], "allow")
+        self.assertIn("heavy-slot.py", codex_out["updatedInput"]["command"])
+        claude_heavy = invoke(BASH_GUARD, {"command": "pnpm check"})
+        self.assertNotIn("permissionDecision", json.loads(claude_heavy.stdout)["hookSpecificOutput"])
+
+    def test_antigravity_emit_guards_commands_and_rewrites_command_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            blocked = subprocess.run(
+                [sys.executable, str(BASH_GUARD), "--emit", "antigravity"],
+                input=json.dumps({"cwd": directory, "toolCall": {"name": "run_command", "args": {"CommandLine": "docker compose up -d postgres"}}}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(blocked.returncode, 0, blocked.stderr)
+            self.assertEqual(json.loads(blocked.stdout)["decision"], "deny")
+            heavy = subprocess.run(
+                [sys.executable, str(BASH_GUARD), "--emit", "antigravity"],
+                input=json.dumps({"cwd": directory, "toolCall": {"name": "run_command", "args": {"CommandLine": "pnpm check"}}}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(heavy.returncode, 0, heavy.stderr)
+            heavy_out = json.loads(heavy.stdout)
+            self.assertEqual(heavy_out["decision"], "allow")
+            self.assertIn("heavy-slot.py", heavy_out["overwrite"]["CommandLine"])
+            self.assertNotIn("timeout", heavy_out["overwrite"])
+            clean = subprocess.run(
+                [sys.executable, str(BASH_GUARD), "--emit", "antigravity"],
+                input=json.dumps({"cwd": directory, "toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(clean.stdout), {"decision": "allow"})
 
     def test_a_heavy_job_with_no_room_to_wait_for_a_slot_clamps_timeout_instead_of_blocking(self):
         clamped = invoke(BASH_GUARD, {"command": "pnpm check", "timeout": 600000})
@@ -388,6 +420,18 @@ class MergeChecksGuardTests(unittest.TestCase):
             allowed = subprocess.run([sys.executable, str(BASH_GUARD)], input=json.dumps(payload), text=True,
                                      capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "0"})
             self.assertEqual((allowed.returncode, allowed.stderr), (0, ""))
+            out.write_text('[{"name":"ci","bucket":"fail"}]\n')
+            for wrapped_payload in (
+                {"toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_merge", "arguments": {"number": 42, "repository": "acme/app"}}}, "cwd": directory},
+                {"toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "tool_call", "Arguments": {"name": "pull_request_merge", "arguments": {"number": 42, "repository": "acme/app"}}}}, "cwd": directory},
+            ):
+                with self.subTest(wrapped_payload=wrapped_payload):
+                    wrapped_blocked = subprocess.run(
+                        [sys.executable, str(BASH_GUARD), "--emit", "antigravity"], input=json.dumps(wrapped_payload),
+                        text=True, capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "1"},
+                    )
+                    self.assertEqual(wrapped_blocked.returncode, 0, wrapped_blocked.stderr)
+                    self.assertEqual(json.loads(wrapped_blocked.stdout)["decision"], "deny")
 
 
 class EnvGuardEmbeddedPathTests(unittest.TestCase):

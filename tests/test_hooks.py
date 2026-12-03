@@ -226,6 +226,29 @@ class NativeHookPayloadTests(unittest.TestCase):
         self.assertEqual(blocked_size.returncode, 2, blocked_size.stderr)
         self.assertIn("file too long", blocked_size.stderr)
 
+    def test_lint_emits_antigravity_overwrite_result_for_tool_call_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "package.json").write_text("{}")
+            (root / "edited.ts").write_text("const value = 1;\n")
+            executable = root / "node_modules/.bin/eslint"
+            executable.parent.mkdir(parents=True)
+            executable.write_text(
+                f"#!{sys.executable}\n"
+                "import json,sys\n"
+                "print(json.dumps([{'messages': [{'ruleId': 'fixture/no-unused-value', "
+                "'severity': 2, 'line': 1, 'column': 7, 'message': 'Unused value.'}]}]))\n"
+                "sys.exit(1)\n"
+            )
+            executable.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, str(LINT_HOOK), "--emit", "antigravity"],
+                input=json.dumps({"cwd": directory, "toolCall": {"name": "edit_file", "args": {"Path": str(root / "edited.ts")}}}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Unused value.", json.loads(result.stdout)["overwriteResult"])
+
     def test_agent_model_keeps_the_reviewer_seat_on_opus_runs_unpinned_explore_on_sonnet_and_leaves_other_agents_alone(self):
         with tempfile.TemporaryDirectory() as directory:
             agents = pathlib.Path(directory) / ".claude/agents"
@@ -386,6 +409,102 @@ class NativeHookPayloadTests(unittest.TestCase):
             }, directory)
             self.assertEqual(blocked.returncode, 2)
             self.assertIn("8 review subagents", blocked.stderr)
+            self.assertNotIn("Policy caps review", blocked.stderr)
+
+    def test_delegate_task_floors_claude_reviews_at_opus_and_handles_wrappers_and_antigravity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sonnet_review = invoke(MODEL_HOOK, {
+                "cwd": directory,
+                "tool_name": "mcp__t3-code__delegate_task",
+                "tool_input": {"role": "review", "task": "Review diff", "target": {"providerInstanceId": "claudeAgent", "model": "claude-sonnet-5-5"}},
+            }, directory)
+            self.assertEqual(sonnet_review.returncode, 0, sonnet_review.stderr)
+            self.assertEqual(json.loads(sonnet_review.stdout)["hookSpecificOutput"]["updatedInput"]["target"]["model"], "claude-opus-5-5")
+            gpt_review = invoke(MODEL_HOOK, {
+                "cwd": directory,
+                "tool_name": "mcp__t3-code__delegate_task",
+                "tool_input": {"role": "review", "task": "Review diff", "target": {"providerInstanceId": "codex", "model": "gpt-6.1-sol"}},
+            }, directory)
+            self.assertEqual((gpt_review.returncode, gpt_review.stdout), (0, ""))
+            reasoned_review = invoke(MODEL_HOOK, {
+                "cwd": directory,
+                "tool_name": "mcp__t3-code__delegate_task",
+                "tool_input": {"role": "review", "task": "Review diff\nModel reason: trivial typo check.", "target": {"providerInstanceId": "claudeAgent", "model": "claude-sonnet-5-5"}},
+            }, directory)
+            self.assertEqual((reasoned_review.returncode, reasoned_review.stdout), (0, ""))
+            ag_wrapped = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {
+                        "name": "mcp_t3-code_tool_call",
+                        "args": {"name": "delegate_task", "arguments": {"role": "review", "task": "Review PR", "target": {"providerInstanceId": "claudeAgent", "model": "claude-haiku-5-5"}}},
+                    },
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(ag_wrapped.returncode, 0, ag_wrapped.stderr)
+            ag_out = json.loads(ag_wrapped.stdout)
+            self.assertEqual(ag_out["decision"], "allow")
+            self.assertEqual(ag_out["overwrite"]["arguments"]["target"]["model"], "claude-opus-5-5")
+            ag_unrelated = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_update", "arguments": {"title": "Interrogate: correctness lens"}}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_unrelated.stdout), {"decision": "allow"})
+            ag_subagent = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {"name": "invoke_subagent", "args": {"Role": "Code Reviewer", "Model": "flash", "Prompt": "Review this diff"}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_subagent.stdout)["overwrite"]["Model"], "inherit")
+            ag_preview_role = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {"name": "invoke_subagent", "args": {"Role": "Preview Verifier", "Model": "flash", "Prompt": "Check layout"}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_preview_role.stdout), {"decision": "allow"})
+            ag_double_wrapped = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {
+                        "name": "call_mcp_tool",
+                        "args": {
+                            "ServerName": "t3-code",
+                            "ToolName": "tool_call",
+                            "Arguments": {"name": "delegate_task", "arguments": {"role": "review", "task": "Review PR", "target": {"providerInstanceId": "claudeAgent", "model": "claude-haiku-5-5"}}},
+                        },
+                    },
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_double_wrapped.stdout)["overwrite"]["Arguments"]["arguments"]["target"]["model"], "claude-opus-5-5")
+            ag_transcript = pathlib.Path(directory) / "ag.jsonl"
+            ag_transcript.write_text("".join(
+                json.dumps({"step_index": n, "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "mcp_t3-code_delegate_task", "args": {"role": '"review"'}}]}) + "\n"
+                for n in range(8)
+            ))
+            ag_blocked = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory, "transcriptPath": str(ag_transcript),
+                    "toolCall": {"id": "ag_next", "name": "mcp_t3-code_delegate_task", "args": {"role": "review", "task": "Review again"}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(ag_blocked.returncode, 0, ag_blocked.stderr)
+            self.assertEqual(json.loads(ag_blocked.stdout)["decision"], "deny")
 
     def test_subagent_turn_guard_warns_at_55_and_65_only_for_subagents(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -425,6 +544,30 @@ class NativeHookPayloadTests(unittest.TestCase):
             self.assertEqual(preview_hook_after(14).stdout, "")
             self.assertEqual(preview_hook_after(19).stdout, "")
             self.assertEqual(invoke(PREVIEW_HOOK, {"tool_use_id": "toolu_1"}, directory).stdout, "")
+            ag_transcript = pathlib.Path(directory) / "ag-preview.jsonl"
+            ag_transcript.write_text("".join(
+                json.dumps({"step_index": n, "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "mcp_t3-code_tool_call", "args": {"name": '"preview_click"', "arguments": "{}"}}]}) + "\n"
+                for n in range(15)
+            ))
+            ag_warned = subprocess.run(
+                [sys.executable, str(PREVIEW_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "transcriptPath": str(ag_transcript),
+                    "toolCall": {"id": "ag_next", "name": "mcp_t3-code_tool_call", "args": {"name": "preview_click", "arguments": {}}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(ag_warned.returncode, 0, ag_warned.stderr)
+            self.assertIn("15 preview calls", json.loads(ag_warned.stdout)["reason"])
+            ag_other = subprocess.run(
+                [sys.executable, str(PREVIEW_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "transcriptPath": str(ag_transcript),
+                    "toolCall": {"id": "ag_next", "name": "mcp_t3-code_tool_call", "args": {"name": "t3_thread_read", "arguments": {}}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_other.stdout), {"decision": "allow"})
 
     def test_env_guard_blocks_native_commands_and_allows_safe_operands(self):
         with tempfile.TemporaryDirectory() as directory:
