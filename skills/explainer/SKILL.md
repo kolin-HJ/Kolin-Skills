@@ -1,6 +1,7 @@
 ---
 name: explainer
 description: Build a one-page HTML explainer of a change, PR, subsystem or decision. Use only when the user asks for an explainer page, a visual walkthrough page, or "explain this visually" as a page, or says yes to your one-line offer. Never build one unasked. A spoken explain, how, or walk-me-through goes to pstack `teach` (`~/.agents/vendor/cursor-plugins/pstack/skills/teach/SKILL.md`).
+disable-model-invocation: true
 ---
 
 # Explainer

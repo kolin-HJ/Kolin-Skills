@@ -1,6 +1,6 @@
 ---
 name: council
-description: Use only when Kolin says "council" or invokes /council. Gets review or feedback from Claude Opus 5.5, GPT 6.1 Sol, Muse Wonder (via Cursor) and Grok 4.7 (via the Grok subscription), one per provider, all at high effort, picked from what T3 Code shows is available.
+description: Use only when Kolin says "council" or invokes /council. Gets review or feedback from Claude Opus 5.5, GPT 6.1 Sol, Muse Wonder (via Cursor) and Grok 4.7 (via Cursor), one per provider, all at high effort, picked from what T3 Code shows is available.
 disable-model-invocation: true
 ---
 
@@ -19,8 +19,9 @@ provider's default. The seats, in priority order:
 2. GPT 6.1 Sol (`gpt-6.1-sol`), from `codex`, with `reasoningEffort: high`.
 3. Muse Wonder (`muse-wonder-1.0`), from `cursor`, with
    `reasoning_effort: high`. Its default is `xhigh`, so set it.
-4. Grok 4.7 (`grok-4.7`), from `grok`, with `reasoningEffort: high`. Never
-   use a fast build such as `grok-4.7-build-fast`.
+4. Grok 4.7 (`grok-4.7`), from `cursor`, with `fastMode: false` and
+   `reasoning_effort: high`. Never use a fast build such as
+   `grok-4.7-build-fast`.
 
 In T3 Code, call `orchestrator_capabilities` first, then pick the seats.
 Muse Wonder is not in Cursor's short list, so also call it with
@@ -28,18 +29,18 @@ Muse Wonder is not in Cursor's short list, so also call it with
 
 1. A seat is available when its provider is enabled, has no constraints and
    lists the model.
-2. For Opus 5.5, use the `claudeAgent_claude_personal` instance. If it hits
-   a usage limit, use `claudeAgent`.
+2. For Opus 5.5, use the `claudeAgent` instance.
 3. For Muse Wonder, use only the `cursor` instance, never the `muse`
    instance.
-4. For Grok 4.7, use the `grok` instance. If it is down or out of usage, use
-   `grok-4.7` from `cursor` with `fastMode: false` and
+4. For Grok 4.7, use `grok-4.7` from `cursor` with `fastMode: false` and
    `reasoning_effort: high`.
 5. Start one `delegate_task` per seat, in parallel.
 
-If a seat is unavailable, or its delegate fails on a usage or rate limit,
-skip it and say so in the summary. Do not fill the seat with a second model
-from a provider already seated. Never add a Google model.
+If a seat is unavailable, or its delegate fails on any provider, billing, auth,
+usage, or rate-limit error, skip it and say so in the summary. Do not fill the
+seat with a second model from a provider already seated (exception: `cursor`
+may host both Muse Wonder and Grok 4.7 as distinct model families). Never add a
+Google model.
 Elsewhere, use the harness's subagent tools with the same seats.
 
 Give each delegate the request and relevant context. For review or feedback,
@@ -72,7 +73,8 @@ If the PR is open, edit the description. Do not post a comment for this.
 If there is no PR, put the same results in the final reply only.
 
 If you agree with their recommendations, make the changes and request one fresh
-review after. Stop after round two. If round two brings a new high finding, the
+review after. Stop after round two and close with the scores and residual risks
+without offering a third round. If round two brings a new high finding, the
 design is unsettled. Report the finding to Kolin and do not patch it. A third
 round runs only when Kolin asks for it.
 
