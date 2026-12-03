@@ -1,7 +1,6 @@
 ---
 name: structure-review
 description: Use only when Kolin asks for a structure review or the policy sends a blueprint or first slice here. Strict read-only review of code structure. It counts state owners, duplicate paths and reader load, then reports each fix with its proof and the simpler shape.
-disable-model-invocation: true
 ---
 
 # Structure review

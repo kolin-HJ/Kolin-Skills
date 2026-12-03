@@ -16,8 +16,8 @@ SELF_INVOKING = [
     "architect", "how", "statechart", "thermo-nuclear-code-quality-review",
 ]
 USER_ONLY = ["poteto-mode", "swarm", "tdd", "correct"]
-OWN_USER_ONLY_SKILLS = ["full-send", "hydrojug-untangle", "repo-standard", "user-notes", "council", "structure-review"]
-MANUAL_OWN_SKILLS = ["repo-standard", "user-notes", "full-send", "council", "structure-review"]
+OWN_USER_ONLY_SKILLS = ["full-send", "hydrojug-untangle", "repo-standard", "user-notes", "council", "explainer"]
+MANUAL_OWN_SKILLS = ["repo-standard", "user-notes", "full-send", "council", "explainer"]
 
 
 def has_model_lock(skill_file):
@@ -180,6 +180,7 @@ class UserOnlyOwnSkillsTests(SelfInvokeCase):
         for name in MANUAL_OWN_SKILLS:
             with self.subTest(skill=name):
                 self.assertTrue(has_model_lock(REPO / "skills" / name / "SKILL.md"), name)
+        self.assertFalse(has_model_lock(REPO / "skills/structure-review/SKILL.md"))
 
     def test_apply_links_the_user_only_process_skills_unchanged_even_when_the_vendor_ships_the_same_name(self):
         for name in OWN_USER_ONLY_SKILLS:
