@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
@@ -531,6 +533,45 @@ def scan_dir(value):
     return path
 
 
+def optional_scan_dir(value):
+    return Path(value).expanduser()
+
+
+def notify_alert(message):
+    print(message, file=sys.stderr)
+    webhook = os.environ.get("DISK_CLEANUP_WEBHOOK_URL", "").strip()
+    if webhook:
+        request = urllib.request.Request(
+            webhook,
+            data=json.dumps({"text": message}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=15).close()
+        except (urllib.error.URLError, OSError) as error:
+            print(f"disk-cleanup: webhook alert failed: {error}", file=sys.stderr)
+    if sys.platform == "darwin" and shutil.which("osascript"):
+        escaped = message.replace("\\", "\\\\").replace('"', '\\"').splitlines()[0][:200]
+        subprocess.run(
+            ["osascript", "-e", f'display notification "{escaped}" with title "Kolin-Skills Disk Cleanup"'],
+            capture_output=True, text=True, timeout=10,
+        )
+
+
+def alert_message(rows, before, after, threshold_gb):
+    failures = [row for row in rows if row.action == "failed"]
+    low_disk = after < threshold_gb * 1e9
+    if not failures and not low_disk:
+        return None, 0
+    lines = [f"disk-cleanup alert: free {gigabytes(after)} (was {gigabytes(before)})"]
+    if low_disk:
+        lines.append(f"free space is below {threshold_gb:g} GB")
+    for row in failures[:5]:
+        lines.append(f"failed {row.step} {row.target}: {row.reason}")
+    return "\n".join(lines), 1 if failures else 0
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Remove merged or stale git worktrees, orphaned Supabase stacks and caches.")
     parser.add_argument("--apply", action="store_true", help="delete; without it the run only reports")
@@ -545,6 +586,10 @@ def parse_args(argv):
                         help="exit at once when a --once-a-day run started in the last 24 hours")
     parser.add_argument("--scan", type=scan_dir, action="append", default=[], metavar="DIR",
                         help="also find repos one level under DIR (repeatable)")
+    parser.add_argument("--scan-if-present", type=optional_scan_dir, action="append", default=[], metavar="DIR",
+                        help="like --scan, skipping directories that do not exist")
+    parser.add_argument("--alert-under-gb", type=float, default=None, metavar="GB",
+                        help="alert on failures or when free space stays under GB")
     return parser.parse_args(argv)
 
 
@@ -559,7 +604,8 @@ def main(argv=None):
             return 0
         DAILY_STAMP.parent.mkdir(parents=True, exist_ok=True)
         DAILY_STAMP.touch()
-    located, commons = discover(args.scan)
+    scan_dirs = [*args.scan, *(path for path in args.scan_if_present if path.is_dir())]
+    located, commons = discover(scan_dirs)
     ctx = Context(args.apply, Policy(time.time(), args.active_hours, args.stale_days), located, commons,
                   tuple(args.worktree_owner) or WORKTREE_OWNERS)
     before = shutil.disk_usage(HOME).free
@@ -572,6 +618,11 @@ def main(argv=None):
         print(json.dumps([dataclasses.asdict(row) for row in rows], indent=1))
     else:
         print(render(rows, args.apply, before, after))
+    if args.alert_under_gb is not None:
+        alert, exit_code = alert_message(rows, before, after, args.alert_under_gb)
+        if alert:
+            notify_alert(alert)
+            return exit_code
     return 0
 
 

@@ -524,6 +524,22 @@ class NativeHookPayloadTests(unittest.TestCase):
             sub.write_text("".join(lines[:65]))
             warn65 = invoke(TURN_HOOK, {"transcript_path": str(sub)}, directory)
             self.assertIn("turn 65 of 80", json.loads(warn65.stdout)["hookSpecificOutput"]["additionalContext"])
+            ag_sub = pathlib.Path(directory) / "ag-transcript.jsonl"
+            ag_sub.write_text("".join(json.dumps({"type": "PLANNER_RESPONSE", "step_index": n}) + "\n" for n in range(55)))
+            ag_warn = subprocess.run(
+                [sys.executable, str(TURN_HOOK), "--emit", "antigravity"],
+                input=json.dumps({"transcriptPath": str(ag_sub)}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+                env={**os.environ, "T3_IS_SUBAGENT": "1"},
+            )
+            self.assertIn("turn 55 of 80", json.loads(ag_warn.stdout)["reason"])
+            ag_main = subprocess.run(
+                [sys.executable, str(TURN_HOOK), "--emit", "antigravity"],
+                input=json.dumps({"transcriptPath": str(ag_sub)}),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+                env={k: v for k, v in os.environ.items() if k != "T3_IS_SUBAGENT"},
+            )
+            self.assertEqual(json.loads(ag_main.stdout), {"decision": "allow"})
 
     def test_preview_budget_warns_when_the_count_crosses_each_fifteenth_call(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -12,6 +12,9 @@ import sys
 import time
 import typing
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from kolin_skills.helpers import antigravity_transcript_files
+
 HOME = pathlib.Path.home()
 ACTIVE = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR", HOME / ".claude"))
 STATE = HOME / ".kolin-skills"
@@ -286,16 +289,47 @@ class Call(typing.NamedTuple):
     effort: str
 
 
+def antigravity_session_files(cutoff):
+    for path in largest_first(antigravity_transcript_files()):
+        if path.stat().st_mtime >= cutoff:
+            yield path, False
+
+
+def session_owner(path, is_agent):
+    if is_agent:
+        return path.parent.parent.parent.name, path.parent.parent.name
+    if path.name == "transcript.jsonl" and path.parent.name == "logs":
+        return "antigravity", path.parents[2].name
+    return path.parent.name, path.stem
+
+
 def session_stats(path, counted):
     messages, calls, outcomes, spawns, audits = {}, {}, {}, {}, False
     hooks, urls, compactions, first = collections.Counter(), set(), 0, None
     for record in records(path):
         kind = record.get("type")
-        first = first or record.get("timestamp")
+        first = first or record.get("timestamp") or record.get("created_at")
         if kind == "pr-link":
             urls.add(record["prUrl"])
         elif kind == "system" and record.get("subtype") == "compact_boundary":
             compactions += 1
+        elif kind == "PLANNER_RESPONSE":
+            identifier = f"ag:{path}:{record.get('step_index')}"
+            if identifier in counted and identifier not in messages:
+                continue
+            model = record.get("model") or "antigravity"
+            usage = {
+                "input_tokens": record.get("input_tokens") or 0,
+                "cache_read_input_tokens": record.get("cache_read_tokens") or 0,
+                "output_tokens": record.get("output_tokens") or 0,
+            }
+            kinds = cost_parts(model, usage)
+            messages[identifier] = Call(model, context_tokens(usage), usage["output_tokens"], sum(kinds.values()), kinds, "unknown")
+            for idx, call in enumerate(record.get("tool_calls") or []):
+                if isinstance(call, dict):
+                    call_id = call.get("id") or f"{identifier}:{idx}"
+                    calls[call_id] = str(call.get("name") or "")
+                    outcomes[call_id] = False
         elif kind == "assistant":
             message = record["message"]
             usage = message.get("usage") or {}
@@ -338,6 +372,7 @@ def session_files(days):
         for path in largest_first(path for root in config_dirs() for path in root.glob(pattern)):
             if path.stat().st_mtime >= cutoff:
                 yield path, is_agent
+    yield from antigravity_session_files(cutoff)
 
 
 def largest_first(paths):
@@ -371,7 +406,7 @@ def print_sessions(days, needles=()):
     sessions = collections.defaultdict(lambda: {"tokens": 0, "cost": 0.0, "compactions": 0, "date": "", "subagents": 0})
     spawns, ran, counted = {}, [], set()
     for path, is_agent in session_files(days):
-        owner = (path.parent.parent.parent.name, path.parent.parent.name) if is_agent else (path.parent.name, path.stem)
+        owner = session_owner(path, is_agent)
         if needles and (owner not in sessions if is_agent else not mentions(path, needles)):
             continue
         stats = session_stats(path, counted)

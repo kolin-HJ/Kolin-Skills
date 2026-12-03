@@ -7,7 +7,7 @@ import signal
 import subprocess
 import time
 
-from kolin_skills.helpers import HOME
+from kolin_skills.helpers import HOME, antigravity_transcript_files
 
 STACKS_DIR = HOME / ".supabase/stacks"
 FRESH_TRANSCRIPT_HOURS = 2
@@ -51,10 +51,26 @@ def running_stacks():
     return stacks_found
 
 
+def antigravity_writes_for(root):
+    needle = os.path.realpath(root)
+    writes = []
+    for path in antigravity_transcript_files():
+        try:
+            mtime = path.stat().st_mtime
+            with path.open(errors="ignore") as handle:
+                head = handle.read(16_384)
+        except OSError:
+            continue
+        if root in head or needle in head:
+            writes.append(mtime)
+    return writes
+
+
 def hours_since_transcript(root):
     name = re.sub(r"[^A-Za-z0-9]", "-", root)
     config_dirs = {pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR", HOME / ".claude")), HOME / ".claude", HOME / ".claude_personal"}
     writes = [path.stat().st_mtime for config in config_dirs for path in (config / "projects" / name).rglob("*") if path.is_file()]
+    writes += antigravity_writes_for(root)
     return (datetime.datetime.now().timestamp() - max(writes)) / 3600 if writes else None
 
 

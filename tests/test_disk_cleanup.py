@@ -1,6 +1,7 @@
 import json
 import os
 import pathlib
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,7 @@ class DiskCleanupTests(unittest.TestCase):
             "pnpm": "exit 0",
             "docker": "exit 1",
             "lsof": '[ -f "$FAKE_CWDS" ] && cat "$FAKE_CWDS"; exit 0',
+            "osascript": "exit 0",
         }
         for name, body in scripts.items():
             tool = bin_dir / name
@@ -179,39 +181,35 @@ class DiskCleanupTests(unittest.TestCase):
         self.assertTrue((stacks / "running").exists())
         self.assertEqual(rows["docker"]["action"], "skipped")
 
-    def test_daily_hook_sweeps_subagent_worktrees_and_their_stacks_but_leaves_t3_to_t3(self):
-        claude_root = self.main / ".claude" / "worktrees"
-        for name, days in (("idle4", 4), ("idle2", 2)):
-            self.git(self.main, "worktree", "add", "-q", str(claude_root / name), "-b", name)
-            self.commit(claude_root / name, f"{name}-change")
-            self.age(name, days)
-        idle4_head = self.git(claude_root / "idle4", "rev-parse", "HEAD")
-        stacks = self.home / ".supabase" / "stacks"
-        (stacks / "idle4-stack").mkdir(parents=True)
-        (stacks / "idle4-stack" / "state.json").write_text(json.dumps({"identity": {"projectRoot": str(claude_root / "idle4")}}))
+    def test_launchd_plist_replaces_silent_claude_hook_and_alerts_on_low_disk_or_failure(self):
+        claude = json.loads((CLI.parent.parent / "claude" / "settings.json").read_text())
+        self.assertNotIn("bin/disk-cleanup", json.dumps(claude))
+        plist_text = (CLI.parent.parent / "macos" / "com.kolin-skills.disk-cleanup.plist").read_text()
+        self.assertIn("{{REPO}}", plist_text)
+        self.assertIn("{{HOME}}", plist_text)
+        rendered = plist_text.replace("{{REPO}}", str(CLI.parent.parent)).replace("{{HOME}}", str(self.home))
+        plist = plistlib.loads(rendered.encode())
+        self.assertEqual(plist["Label"], "com.kolin-skills.disk-cleanup")
+        self.assertIn("--alert-under-gb", plist["ProgramArguments"])
+        self.assertIn("--scan-if-present", plist["ProgramArguments"])
 
-        t3_cache = self.worktrees / "dirty" / "apps" / "web" / ".next"
-        t3_cache.mkdir(parents=True)
-        stale = time.time() - 2 * DAY
-        os.utime(t3_cache, (stale, stale))
+        missing = self.tmp / "does-not-exist"
+        alerted = subprocess.run(
+            [sys.executable, str(CLI), "--scan-if-present", str(missing), "--only", "supabase-stacks", "--alert-under-gb", "99999"],
+            env={**self.env, "PATH": f"{self.tmp / 'fake-bin'}:{os.environ['PATH']}"},
+            text=True, capture_output=True, timeout=60,
+        )
+        self.assertEqual(alerted.returncode, 0, alerted.stderr)
+        self.assertIn("disk-cleanup alert:", alerted.stderr)
+        self.assertIn("below 99999 GB", alerted.stderr)
 
-        hook = json.loads((CLI.parent.parent / "claude" / "settings.json").read_text())
-        command = next(h["command"] for group in hook["hooks"]["SessionStart"] for h in group["hooks"]
-                       if "bin/disk-cleanup" in h["command"])
-        args = command.split("bin/disk-cleanup' ", 1)[1].split(" >", 1)[0].split()
-        args.remove("--once-a-day")
-        rows = self.cleanup(*args)
-
-        self.assertFalse((claude_root / "idle4").exists())
-        self.assertEqual(rows["idle4"]["action"], "archived")
-        self.assertEqual(self.git(self.main, "rev-parse", "refs/heads/idle4"), idle4_head)
-        self.assertFalse((stacks / "idle4-stack").exists())
-        self.assertTrue((claude_root / "idle2").exists())
-        self.assertEqual(rows["idle2"]["reason"], "unmerged, idle less than 3 days")
-        self.assertTrue((self.worktrees / "merged").exists())
-        self.assertNotIn("merged", rows)
-        self.assertFalse(t3_cache.exists())
-        self.assertTrue((self.worktrees / "dirty" / "base").exists())
+        (self.tmp / "fake-bin" / "npm").write_text("#!/bin/sh\necho boom >&2; exit 1\n")
+        failed = subprocess.run(
+            [sys.executable, str(CLI), "--scan", str(self.scan), "--only", "caches", "--apply", "--alert-under-gb", "1"],
+            env=self.env, text=True, capture_output=True, timeout=60,
+        )
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("failed caches npm cache clean --force: boom", failed.stderr)
 
 
 if __name__ == "__main__":

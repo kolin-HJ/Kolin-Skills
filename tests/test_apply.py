@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 import pathlib
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -532,6 +533,12 @@ class ApplyTests(unittest.TestCase):
                 self.assertEqual(lint_matchers, ["write_file|edit_file"])
         self.assertIn({"path": "~/team-skills"}, json.loads((t3_config / "skills.json").read_text())["entries"])
         self.assertIn("user-hook", json.loads((t3_config / "hooks.json").read_text()))
+        if sys.platform == "darwin":
+            plist = self.home / "Library/LaunchAgents/com.kolin-skills.disk-cleanup.plist"
+            text = plist.read_text()
+            self.assertEqual(plistlib.loads(text.encode())["Label"], "com.kolin-skills.disk-cleanup")
+            self.assertIn(str(self.repo), text)
+            self.assertNotIn("{{REPO}}", text)
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
     def test_pull_with_antigravity_emit_prints_valid_session_start_json(self):

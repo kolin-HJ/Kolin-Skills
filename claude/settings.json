@@ -56,11 +56,6 @@
             "type": "command",
             "command": "python3 '{{REPO}}/bin/kolin-skills' stacks --stop --idle-hours 2 1>&2",
             "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "nohup python3 '{{REPO}}/bin/disk-cleanup' --only worktrees --only supabase-stacks --only build-caches --worktree-owner claude --stale-days 3 --apply --once-a-day >/dev/null 2>&1 &",
-            "timeout": 5
           }
         ]
       }
