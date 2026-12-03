@@ -7,6 +7,8 @@ import subprocess
 import sys
 import uuid
 
+from gate.git_guard import ATLAS_REPO, github_repo, origin_repo
+
 
 SLOT = pathlib.Path.home() / ".kolin-skills/bin/heavy-slot.py"
 TIMEOUT_MS = {False: (120_000, 600_000), True: (1_800_000, 7_200_000)}
@@ -137,6 +139,9 @@ def merge_block_for(pr, repo, cwd):
     if err:
         return f"Blocked: gh pr checks failed: {err}. {watch_fix(shown, False)}"
     if not all_rows:
+        resolved = github_repo(repo) if repo else origin_repo(cwd)
+        if resolved == ATLAS_REPO:
+            return None
         return f"Blocked: required checks are not all green (no checks found). {watch_fix(shown, False)}"
     if not_green(all_rows, False):
         return f"Blocked: required checks are not all green. {watch_fix(shown, False)}"

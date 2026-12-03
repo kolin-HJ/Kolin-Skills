@@ -236,7 +236,8 @@ exit 0
 
 
 class MergeChecksGuardTests(unittest.TestCase):
-    def run_merge(self, command, stdout="", exit_code=0, stderr="", required_stdout=None, required_exit=0):
+    def run_merge(self, command, stdout="", exit_code=0, stderr="", required_stdout=None, required_exit=0,
+                  origin=None, tool_name=None, tool_input=None):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             bin_dir = root / "bin"
@@ -260,9 +261,15 @@ class MergeChecksGuardTests(unittest.TestCase):
                 required.write_text(required_stdout)
                 env["GH_REQUIRED_OUT"] = str(required)
                 env["GH_REQUIRED_EXIT"] = str(required_exit)
+            if origin is not None:
+                subprocess.run(["git", "init", "-q", "-b", "main", directory], check=True)
+                subprocess.run(["git", "-C", directory, "remote", "add", "origin", origin], check=True)
+            payload = {"cwd": directory, "tool_name": tool_name, "tool_input": tool_input} if tool_input is not None else {
+                "cwd": directory, "tool_input": {"command": command},
+            }
             result = subprocess.run(
                 [sys.executable, str(BASH_GUARD)],
-                input=json.dumps({"tool_input": {"command": command}, "cwd": directory}),
+                input=json.dumps(payload),
                 text=True,
                 capture_output=True,
                 cwd=directory,
@@ -317,6 +324,53 @@ class MergeChecksGuardTests(unittest.TestCase):
         self.assertIn("no checks", result.stderr.lower())
         self.assertIn("gh pr checks 12 --watch --fail-fast", result.stderr)
         self.assertIn("then fix any red check", result.stderr)
+
+    def test_atlas_may_merge_when_no_checks_are_configured(self):
+        atlas_https = "https://github.com/kolin-HJ/hj-atlas.git"
+        atlas_ssh = "git@github.com:kolin-HJ/hj-atlas.git"
+        allowed = [
+            ("gh pr merge 12 --repo kolin-HJ/hj-atlas --squash", None),
+            ("gh pr merge 12 -R github.com/kolin-HJ/hj-atlas --squash", None),
+            ("gh pr merge 12 -R https://github.com/kolin-HJ/hj-atlas --squash", None),
+            ("gh pr merge 12 -R KOLIN-HJ/HJ-ATLAS --squash", None),
+            ("gh pr merge 12 --squash", atlas_https),
+            ("gh pr merge 12 --squash", atlas_ssh),
+        ]
+        for command, origin in allowed:
+            with self.subTest(allow=command, origin=origin):
+                result = self.run_merge(command, stdout="[]\n", origin=origin)
+                self.assertEqual((result.returncode, result.stderr), (0, ""), result.stderr)
+        mcp = self.run_merge(
+            None, stdout="[]\n", tool_name="mcp__t3-code__pull_request_merge",
+            tool_input={"number": 12, "repository": "kolin-HJ/hj-atlas"},
+        )
+        self.assertEqual((mcp.returncode, mcp.stderr), (0, ""), mcp.stderr)
+        fail = self.run_merge(
+            "gh pr merge 12 --repo kolin-HJ/hj-atlas --squash",
+            stdout='[{"name":"ci","bucket":"fail"}]\n', exit_code=1, required_stdout="[]\n",
+        )
+        self.assertEqual(fail.returncode, 2, fail.stderr)
+        self.assertNotIn("no checks found", fail.stderr)
+        pending = self.run_merge(
+            "gh pr merge 12 --repo kolin-HJ/hj-atlas --squash",
+            stdout='[{"name":"ci","bucket":"pending"}]\n', exit_code=8, required_stdout="[]\n",
+        )
+        self.assertEqual(pending.returncode, 2, pending.stderr)
+        self.assertNotIn("no checks found", pending.stderr)
+        other = self.run_merge("gh pr merge 12 --repo other/repo --squash", stdout="[]\n")
+        self.assertEqual(other.returncode, 2, other.stderr)
+        self.assertIn("no checks", other.stderr.lower())
+        override = self.run_merge(
+            "gh pr merge 12 --repo other/repo --squash", stdout="[]\n", origin=atlas_https,
+        )
+        self.assertEqual(override.returncode, 2, override.stderr)
+        self.assertIn("no checks", override.stderr.lower())
+        err = self.run_merge(
+            "gh pr merge 12 --repo kolin-HJ/hj-atlas --squash",
+            stdout="", exit_code=1, stderr="HTTP 401: Bad credentials",
+        )
+        self.assertEqual(err.returncode, 2, err.stderr)
+        self.assertIn("HTTP 401: Bad credentials", err.stderr)
 
     def test_merge_allows_when_no_required_checks_and_every_ran_check_passed(self):
         result = self.run_merge(

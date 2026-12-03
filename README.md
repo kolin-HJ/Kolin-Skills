@@ -282,7 +282,7 @@ Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `perm
 |---|---|---|
 | `gate/git_guard.py hook` | Claude Code, Codex, Antigravity | Blocks pushes to protected branches, PR merges (shell and T3 MCP `pull_request_merge`) into `main`, `master`, `staging` and `sandbox` (plain `gh pr merge` into main on kolin-HJ/hj-atlas is allowed), force push, `--no-verify`, auto-merge, and edits to hook files |
 | `block-env-reads.py` | Claude Code, Codex, Antigravity | Blocks `.env` reads. `.env.example` stays readable |
-| `bash-guard.py` | Claude Code, Codex | Blocks Docker databases, blocks `gh pr merge` and T3 MCP `pull_request_merge` until checks are green, keeps gate output unfiltered, and queues heavy jobs into 3 shared slots |
+| `bash-guard.py` | Claude Code, Codex | Blocks Docker databases, blocks `gh pr merge` and T3 MCP `pull_request_merge` until checks are green (kolin-HJ/hj-atlas may merge with none configured), keeps gate output unfiltered, and queues heavy jobs into 3 shared slots |
 | `heavy-slot.py` | Claude Code, Codex (through `bash-guard`) | Gives each heavy job a slot and keeps the Mac awake while it runs |
 | `pr-proof.py` | Claude Code, Codex | After a PR is opened or marked ready (shell `gh pr` or T3 MCP `pull_request_create`/`update`), sends it back to draft if `## Verification` is missing, UI `.tsx`/`.jsx` changes lack `## Visual proof`, non-test diff exceeds 800 lines without `Allowed large-pr:`, or `diff-audit` finds a block. Warns on PR bodies over 2,500 chars. Release PRs and drafts are skipped |
 | `lint-changed-lines.py` | Claude Code, Codex, Cursor | Lints the JS and TS lines the agent just changed on `Edit`/`Write` |
