@@ -7,8 +7,8 @@ import subprocess
 import sys
 
 from kolin_skills.helpers import (
-    DERIVED, DROPPED_SKILLS, GIT, HOME, LINKS, MERGED_JSON, NPX_SKILL_LOCK, OTHER_INSTALLERS,
-    OWN_SKILL_HOMES, READ_ONLY_EXECUTABLES, RENDERED, REPO, STATE_DIR, TRUNK,
+    DERIVED, DROPPED_SKILLS, GIT, HOME, LINKS, MACOS_RENDERED, MERGED_JSON, NPX_SKILL_LOCK,
+    OTHER_INSTALLERS, OWN_SKILL_HOMES, READ_ONLY_EXECUTABLES, RENDERED, REPO, STATE_DIR, TRUNK,
     VENDOR, VENDOR_AGENTS, VENDOR_SKILL_HOMES, WATCHED_HOMES, Plan, antigravity_config_dirs,
     codex_agent_toml, declared_upstream_skills, git, merge_antigravity_hooks,
     merge_antigravity_skills, merge_settings, model_locked, profile_skill_names,
@@ -141,6 +141,9 @@ def apply(plan, roots):
         plan.write_json(hooks_path, merge_antigravity_hooks(current_hooks, wanted_ag_hooks, roots))
     for source, destination in RENDERED.items():
         plan.write(HOME / destination, render_template((REPO / source).read_text()))
+    if sys.platform == "darwin":
+        for source, destination in MACOS_RENDERED.items():
+            plan.write(HOME / destination, render_template((REPO / source).read_text()))
     for source, destination in READ_ONLY_EXECUTABLES.items():
         plan.write(HOME / destination, (REPO / source).read_text(), mode=0o555)
 

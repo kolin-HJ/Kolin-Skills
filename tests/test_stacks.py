@@ -125,6 +125,15 @@ class StacksTests(unittest.TestCase):
         self.assertIn(f"keep  {self.checkout}", result.stdout)
         self.assertFalse(self.signalled("a1"))
 
+    def test_stack_with_fresh_antigravity_transcript_is_kept(self):
+        self.stack("a1", 30)
+        ag_log = self.home / ".t3/userdata/providers/antigravity/p1/antigravity-acp/brain/conv-1/.system_generated/logs/transcript.jsonl"
+        ag_log.parent.mkdir(parents=True)
+        ag_log.write_text(json.dumps({"type": "USER_INPUT", "content": f"Active Workspaces:\n- {self.checkout}"}) + "\n")
+        result = self.run_cli("--stop")
+        self.assertIn(f"keep  {self.checkout}", result.stdout)
+        self.assertFalse(self.signalled("a1"))
+
     def test_stack_with_old_transcript_is_stopped(self):
         self.stack("a1", 30, transcript_hours=5)
         self.run_cli("--stop")

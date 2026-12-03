@@ -122,6 +122,19 @@ class ContextAuditTests(unittest.TestCase):
         self.assertEqual(rows["mcp__x__query:"], ["mcp__x__query:", "3"])
         self.assertEqual(rows["Unique"][-1], "1")
 
+    def test_sessions_report_counts_antigravity_transcripts_per_conversation(self):
+        for conv in ("conv-a", "conv-b"):
+            log = self.home / f".t3/userdata/providers/antigravity/p1/antigravity-acp/brain/{conv}/.system_generated/logs/transcript.jsonl"
+            transcript(log, {
+                "type": "PLANNER_RESPONSE", "step_index": 1, "created_at": "2026-12-02T10:00:00Z",
+                "model": "gemini-4-neon-high", "input_tokens": 500, "cache_read_tokens": 1000, "output_tokens": 100,
+                "tool_calls": [{"name": "run_command", "args": {}}],
+            })
+        result = self.run_cli("--sessions")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("2 main sessions, 0 subagents, 3,200 tokens", result.stdout)
+        self.assertIn("gemini-4-neon-high", result.stdout)
+
     def test_sessions_report_reads_every_config_dir(self):
         message = {"type": "assistant", "message": {"id": "m", "model": "claude-opus-5-5", "usage": {"input_tokens": 1}, "content": []}}
         transcript(self.home / ".claude/projects/p/a.jsonl", message)

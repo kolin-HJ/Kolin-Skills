@@ -85,6 +85,7 @@ MERGED_JSON = {
     "cursor/hooks.json": ".cursor/hooks.json",
 }
 RENDERED = {"cursor/agent-policy.mdc": ".cursor/rules/agent-policy.mdc"}
+MACOS_RENDERED = {"macos/com.kolin-skills.disk-cleanup.plist": "Library/LaunchAgents/com.kolin-skills.disk-cleanup.plist"}
 READ_ONLY_EXECUTABLES = {"bin/agent-browser-guard": ".local/bin/agent-browser-guard"}
 LEGACY_HOOK_PATHS = [
     str(HOME / path) for path in (
@@ -170,6 +171,20 @@ def antigravity_config_dirs():
             seen.add(key)
             unique.append(path)
     return unique
+
+
+def antigravity_transcript_files():
+    roots = [HOME / ".gemini/antigravity/brain"]
+    t3_providers = HOME / ".t3/userdata/providers/antigravity"
+    if t3_providers.is_dir():
+        for entry in sorted(t3_providers.iterdir()):
+            if entry.is_dir():
+                roots.append(entry / "antigravity-acp/brain")
+    found = []
+    for root in roots:
+        if root.is_dir():
+            found.extend(sorted(root.glob("*/.system_generated/logs/transcript.jsonl")))
+    return found
 
 
 def expand_skill_path(value):
