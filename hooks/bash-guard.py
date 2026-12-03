@@ -7,6 +7,8 @@ import subprocess
 import sys
 import uuid
 
+from hook_payload import allow_empty, deny, extract_call, parse_emit
+
 
 SLOT = pathlib.Path.home() / ".kolin-skills/bin/heavy-slot.py"
 TIMEOUT_MS = {False: (120_000, 600_000), True: (1_800_000, 7_200_000)}
@@ -189,57 +191,66 @@ def drop_gate_filters(command: str):
 
 
 def main() -> int:
+    emit = parse_emit(sys.argv[1:])
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        return 0
-    claude = sys.argv[1:] != ["--client", "codex"]
-    tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
-    tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
+        return allow_empty(emit)
+    if not isinstance(payload, dict):
+        return allow_empty(emit)
+    codex = "--client" in sys.argv[1:] and "codex" in sys.argv[1:]
+    claude = not codex
+    tool_name, tool_input, _, _, _ = extract_call(payload)
     if tool_name in MCP_MERGE_TOOLS:
         if not tool_input.get("auto"):
             blocked = merge_block_for(tool_input.get("number"), tool_input.get("repository"), payload.get("cwd") or ".")
             if blocked:
-                print(blocked, file=sys.stderr)
-                return 2
-        return 0
-    command = tool_input.get("command") or ""
-    background = bool(tool_input.get("run_in_background"))
+                return deny(blocked, emit)
+        return allow_empty(emit)
+    if tool_name and tool_name not in ("Bash", "run_command"):
+        return allow_empty(emit)
+    cmd_key = "CommandLine" if "CommandLine" in tool_input and "command" not in tool_input else "command"
+    command = str(tool_input.get(cmd_key) or "")
+    if not command:
+        return allow_empty(emit)
+    background = bool(tool_input.get("run_in_background") or tool_input.get("IsDaemon"))
     code = QUOTED.sub(" ", HEREDOC.sub(" ", command))
 
     if DOCKER_DB.search(code):
-        print(DOCKER_DB_MESSAGE, file=sys.stderr)
-        return 2
+        return deny(DOCKER_DB_MESSAGE, emit)
     if claude and not background and polls(code):
-        print(POLL_MESSAGE, file=sys.stderr)
-        return 2
+        return deny(POLL_MESSAGE, emit)
     merge = MERGE.search(code)
     if merge:
         blocked = merge_block(merge.group(1), payload.get("cwd") or ".")
         if blocked:
-            print(blocked, file=sys.stderr)
-            return 2
+            return deny(blocked, emit)
 
     heavy = HEAVY.search(code) and not LONG_LIVED.search(code)
     command, gate_logs = drop_gate_filters(command)
 
-    updated = {**tool_input, "command": quote_globs(command)}
+    updated = {**tool_input, cmd_key: quote_globs(command)}
     notes = []
     if heavy:
         default_ms, ceiling_ms = TIMEOUT_MS[background]
         timeout_ms = tool_input.get("timeout") or default_ms
         max_wait_ms = max(0, min(timeout_ms // 2, ceiling_ms - timeout_ms))
-        if claude and not background and max_wait_ms < timeout_ms // 2:
+        if claude and emit != "antigravity" and not background and max_wait_ms < timeout_ms // 2:
             max_wait_ms = min(timeout_ms // 2, MAX_CLAMPED_SLOT_WAIT_MS)
             final_timeout_ms = ceiling_ms
             notes.append(SLOT_CLAMP_NOTE.format(ceiling=ceiling_ms // 1000, wait=max_wait_ms // 1000))
         else:
             final_timeout_ms = min(timeout_ms + max_wait_ms, ceiling_ms)
         prefix = f"python3 {shlex.quote(str(SLOT))} $$ {max_wait_ms // 1000}\n"
-        updated = {**updated, "command": prefix + updated["command"], "timeout": final_timeout_ms}
+        updated = {**updated, cmd_key: prefix + updated[cmd_key]}
+        if emit != "antigravity":
+            updated["timeout"] = final_timeout_ms
     if updated == tool_input:
+        return allow_empty(emit)
+    if emit == "antigravity":
+        print(json.dumps({"decision": "allow", "overwrite": {cmd_key: updated[cmd_key]}}))
         return 0
-    output = {"hookEventName": "PreToolUse", "updatedInput": updated}
+    output = {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated}
     if gate_logs:
         notes.insert(0, GATE_LOG_NOTE.format(logs=", ".join(gate_logs)))
     if notes:

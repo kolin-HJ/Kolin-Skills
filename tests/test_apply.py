@@ -309,7 +309,7 @@ class ApplyTests(unittest.TestCase):
                 guarded = [entry["matcher"] for entry in entries if "block-env-reads.py" in json.dumps(entry)]
                 self.assertTrue(guarded and "Bash" in guarded[0], guarded)
                 bash_guarded = [entry["matcher"] for entry in entries if "bash-guard.py" in json.dumps(entry)]
-                expected_bash = ["Bash|mcp__t3-code__pull_request_merge"] if name == "claude" else ["Bash"]
+                expected_bash = ["Bash|mcp__t3-code__pull_request_merge|mcp__t3-code__tool_call"] if name == "claude" else ["Bash"]
                 self.assertEqual(bash_guarded, expected_bash)
         claude_guarded = next(entry["matcher"] for entry in claude if "block-env-reads.py" in json.dumps(entry))
         self.assertEqual(set(claude_guarded.split("|")), {"Bash", "Read", "Grep"})
@@ -517,10 +517,19 @@ class ApplyTests(unittest.TestCase):
                 self.assertIn("kolin-skills", hooks)
                 self.assertNotIn("stale-managed", hooks)
                 pre = hooks["kolin-skills"]["PreToolUse"]
+                post = hooks["kolin-skills"]["PostToolUse"]
                 env_matchers = [entry["matcher"] for entry in pre if "block-env-reads.py" in json.dumps(entry)]
                 git_matchers = [entry["matcher"] for entry in pre if "git_guard.py" in json.dumps(entry)]
-                self.assertEqual(env_matchers, ["run_command|read_file|view_file|grep_search|find_by_name"])
-                self.assertEqual(git_matchers, ["run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"])
+                bash_matchers = [entry["matcher"] for entry in pre if "bash-guard.py" in json.dumps(entry)]
+                model_matchers = [entry["matcher"] for entry in pre if "agent-default-model.py" in json.dumps(entry)]
+                pr_matchers = [entry["matcher"] for entry in post if "pr-proof.py" in json.dumps(entry)]
+                lint_matchers = [entry["matcher"] for entry in post if "lint-changed-lines.py" in json.dumps(entry)]
+                self.assertEqual(env_matchers, ["run_command|read_file|grep_search|find_by_name"])
+                self.assertEqual(git_matchers, ["run_command|write_file|edit_file|mcp_t3-code_pull_request_merge|mcp_t3-code_tool_call|call_mcp_tool"])
+                self.assertEqual(bash_matchers, ["run_command|mcp_t3-code_pull_request_merge|mcp_t3-code_tool_call|call_mcp_tool"])
+                self.assertEqual(model_matchers, ["mcp_t3-code_delegate_task|mcp_t3-code_tool_call|call_mcp_tool|invoke_subagent"])
+                self.assertEqual(pr_matchers, ["run_command|mcp_t3-code_pull_request_create|mcp_t3-code_pull_request_update|mcp_t3-code_tool_call|call_mcp_tool"])
+                self.assertEqual(lint_matchers, ["write_file|edit_file"])
         self.assertIn({"path": "~/team-skills"}, json.loads((t3_config / "skills.json").read_text())["entries"])
         self.assertIn("user-hook", json.loads((t3_config / "hooks.json").read_text()))
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)

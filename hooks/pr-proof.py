@@ -5,6 +5,8 @@ import re
 import subprocess
 import sys
 
+from hook_payload import decode_ag_args, extract_call, parse_emit, transcript_path_of
+
 DIFF_AUDIT = pathlib.Path(__file__).resolve().parent.parent / "bin/diff-audit"
 TRIGGER = re.compile(r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*gh\s+pr\s+(create|ready)\b([^;&|)\n]*)")
 MCP_CREATE_TOOLS = {"mcp__t3-code__pull_request_create", "mcp_t3-code_pull_request_create"}
@@ -59,7 +61,9 @@ def mcp_pr_selector(tool_name, tool_input, payload):
         if tool_input.get("draft"):
             return None
         urls = PR_URL.findall(json.dumps(payload.get("tool_response") or ""))
-        return urls[-1:]
+        if urls:
+            return urls[-1:]
+        return [str(tool_input["head"])] if tool_input.get("head") else []
     if tool_name in MCP_UPDATE_TOOLS:
         if tool_input.get("ready") is not True and tool_input.get("body") is None:
             return None
@@ -84,18 +88,24 @@ def is_release(pr):
 def tool_uses(path):
     with path.open(errors="ignore") as handle:
         for line in handle:
-            if '"tool_use"' not in line:
+            if '"tool_use"' not in line and '"tool_calls"' not in line:
                 continue
             try:
                 record = json.loads(line)
             except ValueError:
                 continue
-            message = record.get("message") if isinstance(record, dict) else None
+            if not isinstance(record, dict):
+                continue
+            message = record.get("message")
             content = message.get("content") if isinstance(message, dict) else None
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     tool_input = block.get("input")
                     yield str(block.get("name") or ""), tool_input if isinstance(tool_input, dict) else {}
+            if record.get("type") == "PLANNER_RESPONSE":
+                for call in record.get("tool_calls") or []:
+                    if isinstance(call, dict):
+                        yield str(call.get("name") or ""), decode_ag_args(call.get("args"))
 
 
 def session_tool_uses(transcript):
@@ -118,7 +128,11 @@ def without_quoted_text(command):
 
 
 def unseen_ran_lines(section, uses):
-    commands = [without_quoted_text(str(tool_input.get("command") or "")) for name, tool_input in uses if name == "Bash"]
+    commands = [
+        without_quoted_text(str(tool_input.get("command") or tool_input.get("CommandLine") or ""))
+        for name, tool_input in uses
+        if name in ("Bash", "run_command")
+    ]
     return [ran for ran in RAN_COMMAND.findall(section) if not any(without_quoted_text(ran) in command for command in commands)] if commands else []
 
 
@@ -151,10 +165,14 @@ def check(pr, payload, cwd):
     match = VERIFICATION.search(body)
     section = match.group(1) if match else ""
     problems, notes = [], []
+    allowed_kinds = set(ALLOWED.findall(body))
     if not RAN_LINE.search(section) and not NOT_RUN_LINE.search(section):
         problems.append(f"The body has no filled-in `## Verification` section with one line per check: {FORMAT}.")
-    if len(visible) > MAX_BODY_CHARS:
-        notes.append(f"PR body is {len(visible):,} chars (target ~1,500 chars); trim it to one screen with `pr-body`.")
+    if len(visible) > MAX_BODY_CHARS and "long-pr" not in allowed_kinds:
+        problems.append(
+            f"PR body is {len(visible):,} chars (limit {MAX_BODY_CHARS:,}; target ~1,500). "
+            "Trim it to one screen with `pr-body`, or add a filled-in line `Allowed long-pr: <why>`."
+        )
     base_ref = pr["baseRefName"]
     base = f"origin/{base_ref}"
     fetched = run(cwd, "git", "fetch", "-q", "origin", f"+refs/heads/{base_ref}:refs/remotes/{base}")
@@ -172,7 +190,6 @@ def check(pr, payload, cwd):
             "(or `- Not run: visual proof, because <why>`)."
         )
     changed = non_test_changed_lines(base, cwd)
-    allowed_kinds = set(ALLOWED.findall(body))
     if changed > MAX_PR_LINES and "large-pr" not in allowed_kinds:
         problems.append(
             f"Diff has {changed:,} non-test changed lines (limit {MAX_PR_LINES}; policy stacks PRs over ~600 lines). "
@@ -180,58 +197,77 @@ def check(pr, payload, cwd):
         )
     if not AUDIT_WAIVED.search(section):
         problems += audit_problems(base, body, cwd)
-    uses = session_tool_uses(payload.get("transcript_path") or "")
+    uses = session_tool_uses(transcript_path_of(payload))
     unseen = unseen_ran_lines(section, uses)
     if unseen:
         notes.append("These `Ran:` lines match no command in this session, so check that each really ran, or say what ran it: " + "; ".join(unseen[:5]))
     return problems, notes
 
 
-def say_note(text):
+def say_note(text, emit):
+    if emit == "antigravity":
+        print("{}")
+        return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
 
 
+def done_empty(emit):
+    if emit == "antigravity":
+        print("{}")
+    return 0
+
+
 def main():
+    emit = parse_emit(sys.argv[1:])
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        return 0
-    tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
-    tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
-    if not isinstance(tool_input, dict):
-        tool_input = {}
+        return done_empty(emit)
+    if not isinstance(payload, dict):
+        return done_empty(emit)
+    tool_name, tool_input, _, _, _ = extract_call(payload)
     if tool_name in MCP_CREATE_TOOLS or tool_name in MCP_UPDATE_TOOLS:
         selector = mcp_pr_selector(tool_name, tool_input, payload)
         if selector is None:
-            return 0
+            return done_empty(emit)
     else:
-        command = str(tool_input.get("command") or "")
+        command = str(tool_input.get("command") or tool_input.get("CommandLine") or "")
         trigger = TRIGGER.search(without_quoted_text(command))
         if not trigger:
-            return 0
+            return done_empty(emit)
         selector = named_pr(*trigger.groups(), payload)
     cwd = payload.get("cwd") or "."
     result = run(cwd, "gh", "pr", "view", *selector, "--json", PR_FIELDS)
     if result.returncode:
         if NO_PR not in result.stderr:
-            say_note(f"pr-proof could not read the PR, so it checked nothing: {result.stderr.strip()[-200:]}")
-        return 0
+            say_note(f"pr-proof could not read the PR, so it checked nothing: {result.stderr.strip()[-200:]}", emit)
+            return 0
+        return done_empty(emit)
     try:
         pr = json.loads(result.stdout)
     except ValueError:
-        say_note(f"pr-proof could not parse the PR from gh, so it checked nothing: {result.stdout.strip()[:200]}")
+        say_note(f"pr-proof could not parse the PR from gh, so it checked nothing: {result.stdout.strip()[:200]}", emit)
         return 0
     if pr["state"] != "OPEN" or pr["isDraft"] or is_release(pr):
-        return 0
+        return done_empty(emit)
     problems, notes = check(pr, payload, cwd)
     if problems:
         undo = run(cwd, "gh", "pr", "ready", pr["url"], "--undo")
         drafted = "It is now a draft." if undo.returncode == 0 else f"Marking it draft failed: {undo.stderr.strip()[-200:]}"
-        print(f"This PR is not ready for Kolin to trust yet. {drafted} Fix these, update it with `gh pr edit` or `pull_request_update`, then mark it ready.\n- " + "\n- ".join(problems), file=sys.stderr)
+        message = (
+            f"This PR ({pr['url']}) is not ready for Kolin to trust yet. {drafted} "
+            "Fix these, update it with `gh pr edit` or `pull_request_update`, then mark it ready.\n- "
+            + "\n- ".join(problems)
+        )
+        if emit == "antigravity":
+            print(json.dumps({"overwriteResult": message}))
+            return 0
+        print(message, file=sys.stderr)
         return 2
     if notes:
-        say_note(" ".join(notes))
-    return 0
+        say_note(" ".join(notes), emit)
+        return 0
+    return done_empty(emit)
 
 
 if __name__ == "__main__":

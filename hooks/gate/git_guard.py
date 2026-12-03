@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 import json
 import os
+import pathlib
 import posixpath
 import re
 import shlex
 import subprocess
 import sys
 from urllib.parse import unquote
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from hook_payload import extract_call, parse_emit
 
 SKIP_FLAG = "--no-" + "verify"
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", "`", "{", "}"}
@@ -592,15 +596,13 @@ def check_payload(raw):
         return None
     if not isinstance(payload, dict):
         return None
-    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
-    tool_name = str(payload.get("tool_name") or payload.get("toolName") or tool_call.get("name") or "")
-    tool_input = payload.get("tool_input") or payload.get("toolInput") or tool_call.get("args") or {}
-    if not isinstance(tool_input, dict):
-        tool_input = {}
+    tool_name, tool_input, _, _, _ = extract_call(payload)
     cwd = str(payload.get("cwd") or ".")
 
     if tool_name in MCP_MERGE_TOOLS:
         return check_mcp_merge(tool_input, cwd)
+    if tool_name.startswith(("mcp_", "mcp__")):
+        return None
 
     file_path = next(
         (str(tool_input[key]) for key in ("file_path", "Path", "TargetFile", "AbsolutePath", "path") if tool_input.get(key)),
@@ -618,14 +620,6 @@ def check_payload(raw):
     if not cmd:
         return None
     return check_command(cmd, cwd)
-
-
-def parse_emit(argv):
-    if "--emit" in argv:
-        index = argv.index("--emit")
-        if index + 1 < len(argv):
-            return argv[index + 1]
-    return "claude"
 
 
 def main():

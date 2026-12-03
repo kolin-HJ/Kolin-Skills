@@ -67,7 +67,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|mcp__t3-code__pull_request_merge",
+        "matcher": "Bash|Write|Edit|MultiEdit|mcp__t3-code__pull_request_merge|mcp__t3-code__tool_call",
         "hooks": [
           {
             "type": "command",
@@ -86,7 +86,7 @@
         ]
       },
       {
-        "matcher": "Agent|Task|mcp__t3-code__delegate_task",
+        "matcher": "Agent|Task|mcp__t3-code__delegate_task|mcp__t3-code__tool_call",
         "hooks": [
           {
             "type": "command",
@@ -106,7 +106,7 @@
         ]
       },
       {
-        "matcher": "Bash|mcp__t3-code__pull_request_merge",
+        "matcher": "Bash|mcp__t3-code__pull_request_merge|mcp__t3-code__tool_call",
         "hooks": [
           {
             "type": "command",
@@ -116,7 +116,7 @@
         ]
       },
       {
-        "matcher": "mcp__t3-code__preview_.*",
+        "matcher": "mcp__t3-code__preview_.*|mcp__t3-code__tool_call",
         "hooks": [
           {
             "type": "command",
@@ -138,7 +138,7 @@
         ]
       },
       {
-        "matcher": "Bash|mcp__t3-code__pull_request_create|mcp__t3-code__pull_request_update",
+        "matcher": "Bash|mcp__t3-code__pull_request_create|mcp__t3-code__pull_request_update|mcp__t3-code__tool_call",
         "hooks": [
           {
             "type": "command",

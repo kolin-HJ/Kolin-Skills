@@ -26,7 +26,7 @@ ESLINT_NO_CONFIG = "ESLint couldn't find a"
 MAX_REPORT = 12
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update) File: (.+?)\s*$", re.M)
-PATH_KEYS = ("file_path", "path", "target_file", "filePath", "relative_workspace_path")
+PATH_KEYS = ("file_path", "path", "target_file", "filePath", "relative_workspace_path", "Path", "TargetFile", "AbsolutePath")
 PATCH_KEYS = ("command", "input", "patch")
 SHELL_WRITE = re.compile(
     r"\bsed\b[^|;&\n]*\s(?:-\w*i|--in-place)|\bperl\s+-\w*i|write_text|\.write\(|open\([^\n]*?,\s*['\"][wa]"
@@ -50,7 +50,8 @@ def find_up(start, rel):
 
 
 def touched_paths(payload, cwd):
-    tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
+    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+    tool_input = payload.get("tool_input") or payload.get("toolInput") or tool_call.get("args") or {}
     if isinstance(tool_input, str):
         tool_input = {"command": tool_input}
     found = []
@@ -64,8 +65,10 @@ def touched_paths(payload, cwd):
             value = "\n".join(map(str, value))
         if isinstance(value, str) and "*** Begin Patch" in value:
             found.extend(PATCH_FILE.findall(value))
-    if payload.get("tool_name") == "Bash" and isinstance(tool_input.get("command"), str):
-        found.extend(shell_written_paths(tool_input["command"], cwd))
+    tool_name = payload.get("tool_name") or tool_call.get("name")
+    shell_cmd = tool_input.get("command") or tool_input.get("CommandLine")
+    if tool_name in ("Bash", "run_command") and isinstance(shell_cmd, str):
+        found.extend(shell_written_paths(shell_cmd, cwd))
     top = payload.get("file_path")
     if isinstance(top, str):
         found.append(top)
@@ -243,6 +246,8 @@ def main(argv):
     paths = [p for p in dict.fromkeys(paths)
              if os.path.splitext(p)[1] in LINTABLE and os.path.isfile(p)]
     if not paths:
+        if emit == "antigravity":
+            print("{}")
         return 0
 
     started = time.monotonic()
@@ -255,6 +260,8 @@ def main(argv):
         if report:
             reports.append(report)
     if not reports and not skipped:
+        if emit == "antigravity":
+            print("{}")
         return 0
 
     not_linted = "Not linted, so run the repo's lint for: {}.".format(
@@ -268,6 +275,12 @@ def main(argv):
 
     if emit == "cursor":
         print(json.dumps({"additional_context": (text + "\n" + footer).strip()}))
+        return 0
+    if emit == "antigravity":
+        if has_errors:
+            print(json.dumps({"overwriteResult": text + "\nFix these in the lines you changed. " + footer}))
+        else:
+            print("{}")
         return 0
     if has_errors:
         print(text + "\nFix these in the lines you changed. " + footer, file=sys.stderr)

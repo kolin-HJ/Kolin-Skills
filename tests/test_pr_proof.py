@@ -299,7 +299,7 @@ class PrProofTests(unittest.TestCase):
         self.assert_drafted(subprocess.run([sys.executable, str(HOOK)], input=json.dumps(ready_update), text=True,
                                            capture_output=True, timeout=120, env=env), "Visual proof")
 
-    def test_oversized_non_test_pr_goes_back_to_draft_unless_allowed_and_long_body_warns(self):
+    def test_oversized_non_test_pr_and_long_body_go_back_to_draft_unless_allowed(self):
         self.record("Bash", {"command": "pnpm check"})
         self.change("src/big.test.ts", "const x = 1;\n" * 900)
         self.open_pr(PROOF)
@@ -310,10 +310,45 @@ class PrProofTests(unittest.TestCase):
         self.calls.unlink()
         self.open_pr(PROOF + "\nAllowed large-pr: mechanical schema migration\n")
         self.assert_trusted(self.run_hook())
+        self.calls.unlink()
         self.open_pr(PROOF + "\nAllowed large-pr: mechanical\n" + ("details " * 400))
-        long_note = self.run_hook()
-        self.assert_trusted(long_note)
-        self.assertIn("PR body is", json.loads(long_note.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assert_drafted(self.run_hook(), "PR body is")
+        self.calls.unlink()
+        self.open_pr(PROOF + "\nAllowed large-pr: mechanical\nAllowed long-pr: full migration notes\n" + ("details " * 400))
+        self.assert_trusted(self.run_hook())
+        self.calls.unlink()
+        self.open_pr("release notes " * 300, headRefName="staging")
+        self.assert_trusted(self.run_hook())
+
+    def test_deferred_mcp_wrappers_and_antigravity_emit_are_checked(self):
+        self.change("a.txt", "next\n")
+        ag_transcript = self.repo.parent / "ag-transcript.jsonl"
+        ag_transcript.write_text(json.dumps({
+            "type": "PLANNER_RESPONSE",
+            "tool_calls": [{"name": "run_command", "args": {"CommandLine": '"pnpm check"'}}],
+        }) + "\n")
+        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", "PR_JSON": str(self.pr_json), "GH_CALLS": str(self.calls)}
+        self.open_pr("")
+        wrapped_create = {
+            "cwd": str(self.repo), "transcriptPath": str(ag_transcript),
+            "toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_create", "arguments": {"title": "x", "body": "", "head": "work"}}},
+        }
+        drafted = subprocess.run([sys.executable, str(HOOK), "--emit", "antigravity"], input=json.dumps(wrapped_create),
+                                 text=True, capture_output=True, timeout=120, env=env)
+        self.assertEqual(drafted.returncode, 0, drafted.stderr)
+        self.assertIn("## Verification", json.loads(drafted.stdout)["overwriteResult"])
+        self.assertIn(f"pr ready {URL} --undo", self.gh_calls())
+        self.calls.unlink()
+        call_mcp_update = {
+            "cwd": str(self.repo), "transcriptPath": str(ag_transcript),
+            "toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "pull_request_update", "Arguments": {"number": 7, "ready": True}}},
+        }
+        self.open_pr(PROOF)
+        clean = subprocess.run([sys.executable, str(HOOK), "--emit", "antigravity"], input=json.dumps(call_mcp_update),
+                               text=True, capture_output=True, timeout=120, env=env)
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertEqual(json.loads(clean.stdout), {})
+        self.assertNotIn("--undo", self.gh_calls())
 
 
 if __name__ == "__main__":

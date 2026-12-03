@@ -351,6 +351,19 @@ class ForbiddenGitHookTests(unittest.TestCase):
                                        text=True, capture_output=True, cwd=directory, env=env, timeout=20)
             self.assertEqual(ag_result.returncode, 0, ag_result.stderr)
             self.assertEqual(json.loads(ag_result.stdout)["decision"], "deny")
+            for wrapped in (
+                {"toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_merge", "arguments": {"number": 12, "auto": True}}}, "cwd": directory},
+                {"toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "pull_request_merge", "Arguments": {"number": 12, "auto": True}}}, "cwd": directory},
+            ):
+                with self.subTest(wrapped=wrapped):
+                    res = subprocess.run([*HOOK_CMD, "--emit", "antigravity"], input=json.dumps(wrapped),
+                                         text=True, capture_output=True, cwd=directory, env=env, timeout=20)
+                    self.assertEqual(res.returncode, 0, res.stderr)
+                    self.assertEqual(json.loads(res.stdout)["decision"], "deny")
+            unrelated = {"toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_create", "arguments": {"path": ".git/hooks/pre-commit"}}}, "cwd": directory}
+            allowed = subprocess.run([*HOOK_CMD, "--emit", "antigravity"], input=json.dumps(unrelated),
+                                     text=True, capture_output=True, cwd=directory, env=env, timeout=20)
+            self.assertEqual(json.loads(allowed.stdout), {"decision": "allow"})
 
 
 if __name__ == "__main__":
