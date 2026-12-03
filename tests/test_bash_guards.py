@@ -187,6 +187,8 @@ class HeavyJobsGuardTests(unittest.TestCase):
         codex_out = json.loads(codex_heavy.stdout)["hookSpecificOutput"]
         self.assertEqual(codex_out["permissionDecision"], "allow")
         self.assertIn("heavy-slot.py", codex_out["updatedInput"]["command"])
+        claude_heavy = invoke(BASH_GUARD, {"command": "pnpm check"})
+        self.assertNotIn("permissionDecision", json.loads(claude_heavy.stdout)["hookSpecificOutput"])
 
     def test_antigravity_emit_guards_commands_and_rewrites_command_line(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -419,16 +421,17 @@ class MergeChecksGuardTests(unittest.TestCase):
                                      capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "0"})
             self.assertEqual((allowed.returncode, allowed.stderr), (0, ""))
             out.write_text('[{"name":"ci","bucket":"fail"}]\n')
-            wrapped_payload = {
-                "toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_merge", "arguments": {"number": 42, "repository": "acme/app"}}},
-                "cwd": directory,
-            }
-            wrapped_blocked = subprocess.run(
-                [sys.executable, str(BASH_GUARD), "--emit", "antigravity"], input=json.dumps(wrapped_payload),
-                text=True, capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "1"},
-            )
-            self.assertEqual(wrapped_blocked.returncode, 0, wrapped_blocked.stderr)
-            self.assertEqual(json.loads(wrapped_blocked.stdout)["decision"], "deny")
+            for wrapped_payload in (
+                {"toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_merge", "arguments": {"number": 42, "repository": "acme/app"}}}, "cwd": directory},
+                {"toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "tool_call", "Arguments": {"name": "pull_request_merge", "arguments": {"number": 42, "repository": "acme/app"}}}}, "cwd": directory},
+            ):
+                with self.subTest(wrapped_payload=wrapped_payload):
+                    wrapped_blocked = subprocess.run(
+                        [sys.executable, str(BASH_GUARD), "--emit", "antigravity"], input=json.dumps(wrapped_payload),
+                        text=True, capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "1"},
+                    )
+                    self.assertEqual(wrapped_blocked.returncode, 0, wrapped_blocked.stderr)
+                    self.assertEqual(json.loads(wrapped_blocked.stdout)["decision"], "deny")
 
 
 class EnvGuardEmbeddedPathTests(unittest.TestCase):

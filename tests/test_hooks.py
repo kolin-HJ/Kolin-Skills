@@ -465,6 +465,31 @@ class NativeHookPayloadTests(unittest.TestCase):
                 text=True, capture_output=True, cwd=directory, timeout=10,
             )
             self.assertEqual(json.loads(ag_subagent.stdout)["overwrite"]["Model"], "inherit")
+            ag_preview_role = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {"name": "invoke_subagent", "args": {"Role": "Preview Verifier", "Model": "flash", "Prompt": "Check layout"}},
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_preview_role.stdout), {"decision": "allow"})
+            ag_double_wrapped = subprocess.run(
+                [sys.executable, str(MODEL_HOOK), "--emit", "antigravity"],
+                input=json.dumps({
+                    "cwd": directory,
+                    "toolCall": {
+                        "name": "call_mcp_tool",
+                        "args": {
+                            "ServerName": "t3-code",
+                            "ToolName": "tool_call",
+                            "Arguments": {"name": "delegate_task", "arguments": {"role": "review", "task": "Review PR", "target": {"providerInstanceId": "claudeAgent", "model": "claude-haiku-5-5"}}},
+                        },
+                    },
+                }),
+                text=True, capture_output=True, cwd=directory, timeout=10,
+            )
+            self.assertEqual(json.loads(ag_double_wrapped.stdout)["overwrite"]["Arguments"]["arguments"]["target"]["model"], "claude-opus-5-5")
             ag_transcript = pathlib.Path(directory) / "ag.jsonl"
             ag_transcript.write_text("".join(
                 json.dumps({"step_index": n, "type": "PLANNER_RESPONSE", "tool_calls": [{"name": "mcp_t3-code_delegate_task", "args": {"role": '"review"'}}]}) + "\n"

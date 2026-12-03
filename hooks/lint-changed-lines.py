@@ -6,6 +6,8 @@ import subprocess
 import sys
 import time
 
+from hook_payload import extract_call, post_empty
+
 LINTABLE = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
 COSMETIC = {
     "arrow-parens", "block-spacing", "brace-style", "comma-dangle",
@@ -50,10 +52,12 @@ def find_up(start, rel):
 
 
 def touched_paths(payload, cwd):
-    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
-    tool_input = payload.get("tool_input") or payload.get("toolInput") or tool_call.get("args") or {}
-    if isinstance(tool_input, str):
-        tool_input = {"command": tool_input}
+    raw_input = payload.get("tool_input") or payload.get("toolInput")
+    if isinstance(raw_input, str):
+        tool_name, tool_input = payload.get("tool_name"), {"command": raw_input}
+    else:
+        call = extract_call(payload)
+        tool_name, tool_input = call.name, call.args
     found = []
     for key in PATH_KEYS:
         value = tool_input.get(key)
@@ -65,7 +69,6 @@ def touched_paths(payload, cwd):
             value = "\n".join(map(str, value))
         if isinstance(value, str) and "*** Begin Patch" in value:
             found.extend(PATCH_FILE.findall(value))
-    tool_name = payload.get("tool_name") or tool_call.get("name")
     shell_cmd = tool_input.get("command") or tool_input.get("CommandLine")
     if tool_name in ("Bash", "run_command") and isinstance(shell_cmd, str):
         found.extend(shell_written_paths(shell_cmd, cwd))
@@ -246,9 +249,7 @@ def main(argv):
     paths = [p for p in dict.fromkeys(paths)
              if os.path.splitext(p)[1] in LINTABLE and os.path.isfile(p)]
     if not paths:
-        if emit == "antigravity":
-            print("{}")
-        return 0
+        return post_empty(emit)
 
     started = time.monotonic()
     reports, skipped = [], paths[MAX_PATHS:]
@@ -260,9 +261,7 @@ def main(argv):
         if report:
             reports.append(report)
     if not reports and not skipped:
-        if emit == "antigravity":
-            print("{}")
-        return 0
+        return post_empty(emit)
 
     not_linted = "Not linted, so run the repo's lint for: {}.".format(
         ", ".join(os.path.relpath(os.path.realpath(p), os.path.realpath(cwd)) for p in skipped))

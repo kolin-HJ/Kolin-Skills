@@ -596,7 +596,8 @@ def check_payload(raw):
         return None
     if not isinstance(payload, dict):
         return None
-    tool_name, tool_input, _, _, _ = extract_call(payload)
+    call = extract_call(payload)
+    tool_name, tool_input = call.name, call.args
     cwd = str(payload.get("cwd") or ".")
 
     if tool_name in MCP_MERGE_TOOLS:

@@ -354,6 +354,7 @@ class ForbiddenGitHookTests(unittest.TestCase):
             for wrapped in (
                 {"toolCall": {"name": "mcp_t3-code_tool_call", "args": {"name": "pull_request_merge", "arguments": {"number": 12, "auto": True}}}, "cwd": directory},
                 {"toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "pull_request_merge", "Arguments": {"number": 12, "auto": True}}}, "cwd": directory},
+                {"toolCall": {"name": "call_mcp_tool", "args": {"ServerName": "t3-code", "ToolName": "tool_call", "Arguments": {"name": "pull_request_merge", "arguments": {"number": 12, "auto": True}}}}, "cwd": directory},
             ):
                 with self.subTest(wrapped=wrapped):
                     res = subprocess.run([*HOOK_CMD, "--emit", "antigravity"], input=json.dumps(wrapped),

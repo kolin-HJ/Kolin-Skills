@@ -4,7 +4,7 @@ import pathlib
 import re
 import sys
 
-from hook_payload import allow_empty, decode_ag_args, deny, extract_call, parse_emit, rewrap_input, tool_use_id_of, transcript_path_of
+from hook_payload import allow_empty, deny, extract_call, parse_emit, tool_use_id_of, transcript_events, transcript_path_of
 
 SEAT_FLOORS = {"senior-reviewer": "opus"}
 MEETS_FLOOR = {"opus": ("opus", "fable", "mythos")}
@@ -17,6 +17,7 @@ DELEGATE_OPUS_MODEL = "claude-opus-5-5"
 CLAUDE_BELOW_OPUS = ("sonnet", "haiku")
 ANTIGRAVITY_SUBAGENT_TOOL = "invoke_subagent"
 ANTIGRAVITY_LOW_MODELS = {"flash", "flash_lite"}
+REVIEW_ROLE_WORD = re.compile(r"\breview(?:er)?\b", re.I)
 MODEL_REASON = re.compile(r"^Model reason:[ \t]*\S", re.M | re.I)
 BUILT_IN_DEFAULTS = {"Explore": "sonnet"}
 PINNED = re.compile(r"^model:[ \t]*(\S+)", re.M)
@@ -83,78 +84,27 @@ def is_review_seat(agent, tool_input, tool_name=""):
         role = str(tool_input.get("role") or "").lower()
         return role == "review" or is_interrogate_call(tool_input)
     if tool_name == ANTIGRAVITY_SUBAGENT_TOOL:
-        role = str(tool_input.get("Role") or "").lower()
-        return "review" in role or is_interrogate_call(tool_input)
+        role = str(tool_input.get("Role") or "")
+        return bool(REVIEW_ROLE_WORD.search(role)) or is_interrogate_call(tool_input)
     return agent in ("senior-reviewer", "judge") or agent.endswith("-reviewer") or is_interrogate_call(tool_input)
 
 
-def is_user_prompt(record):
-    if record.get("type") == "USER_INPUT" and record.get("source") == "USER_EXPLICIT":
-        return True
-    if record.get("type") != "user" or record.get("promptSource") == "system":
-        return False
-    if any(record.get(key) for key in ("isMeta", "isSidechain", "isCompactSummary", "origin")):
-        return False
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, str):
-        return True
-    return isinstance(content, list) and not any(isinstance(block, dict) and block.get("type") == "tool_result" for block in content)
-
-
-def transcript_tool_calls(record):
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    for block in content if isinstance(content, list) else []:
-        if not isinstance(block, dict) or block.get("type") != "tool_use":
-            continue
-        raw_name = str(block.get("name") or "")
-        raw_input = block.get("input") if isinstance(block.get("input"), dict) else {}
-        name, inp, _, _, _ = extract_call({"tool_name": raw_name, "tool_input": raw_input})
-        yield block.get("id"), name, inp
-    if record.get("type") == "PLANNER_RESPONSE":
-        step_index = record.get("step_index")
-        for idx, call in enumerate(record.get("tool_calls") or []):
-            if not isinstance(call, dict):
-                continue
-            raw_name = str(call.get("name") or "")
-            raw_input = decode_ag_args(call.get("args"))
-            name, inp, _, _, _ = extract_call({"tool_name": raw_name, "tool_input": raw_input})
-            yield call.get("id") or f"ag_{step_index}_{idx}", name, inp
-
-
 def reviews_since_user_spoke(transcript_path, exclude_id=None):
-    if not transcript_path:
-        return 0
-    path = pathlib.Path(transcript_path)
-    if not path.is_file():
-        return 0
-    seen = set()
-    count = 0
-    with path.open(errors="ignore") as handle:
-        for line in handle:
-            spoke = ('"type":"user"' in line and '"toolUseResult"' not in line) or '"USER_INPUT"' in line
-            if not spoke and '"tool_use"' not in line and '"tool_calls"' not in line:
+    seen, count = set(), 0
+    for kind, data in transcript_events(transcript_path):
+        if kind == "user_prompt":
+            count = 0
+            continue
+        call_id, name, inp = data
+        if name not in ("Agent", "Task", ANTIGRAVITY_SUBAGENT_TOOL) and name not in DELEGATE_TOOLS:
+            continue
+        if call_id:
+            if call_id == exclude_id or call_id in seen:
                 continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(record, dict):
-                continue
-            if is_user_prompt(record):
-                count = 0
-                continue
-            for call_id, name, inp in transcript_tool_calls(record):
-                if name not in ("Agent", "Task", ANTIGRAVITY_SUBAGENT_TOOL) and name not in DELEGATE_TOOLS:
-                    continue
-                if call_id:
-                    if call_id == exclude_id or call_id in seen:
-                        continue
-                    seen.add(call_id)
-                agent = str(inp.get("subagent_type") or "")
-                if is_review_seat(agent, inp, name):
-                    count += 1
+            seen.add(call_id)
+        agent = str(inp.get("subagent_type") or "")
+        if is_review_seat(agent, inp, name):
+            count += 1
     return count
 
 
@@ -178,7 +128,8 @@ def main():
         return allow_empty(emit)
     if not isinstance(event, dict):
         return allow_empty(emit)
-    tool_name, tool_input, outer_input, wrapper_key, wrapper_was_json = extract_call(event)
+    call = extract_call(event)
+    tool_name, tool_input = call.name, call.args
     if tool_name and tool_name not in ("Agent", "Task", ANTIGRAVITY_SUBAGENT_TOOL) and tool_name not in DELEGATE_TOOLS:
         return allow_empty(emit)
     agent = str(tool_input.get("subagent_type") or "")
@@ -270,8 +221,8 @@ def main():
     if emit == "antigravity":
         response = {"decision": "allow"}
         if updated != tool_input:
-            final = rewrap_input(updated, outer_input, wrapper_key, wrapper_was_json)
-            response["overwrite"] = {k: v for k, v in final.items() if outer_input.get(k) != v}
+            final = call.rewrap(updated)
+            response["overwrite"] = {k: v for k, v in final.items() if call.outer.get(k) != v}
         if reasons or notes:
             response["reason"] = "; ".join(reasons + notes)
         print(json.dumps(response))
@@ -280,7 +231,7 @@ def main():
     if updated != tool_input:
         output["permissionDecision"] = "allow"
         output["permissionDecisionReason"] = "; ".join(reasons)
-        output["updatedInput"] = rewrap_input(updated, outer_input, wrapper_key, wrapper_was_json)
+        output["updatedInput"] = call.rewrap(updated)
     if notes:
         output["additionalContext"] = " ".join(notes)
     json.dump({"hookSpecificOutput": output}, sys.stdout)

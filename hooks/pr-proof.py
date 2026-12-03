@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from hook_payload import decode_ag_args, extract_call, parse_emit, transcript_path_of
+from hook_payload import extract_call, parse_emit, post_empty, transcript_events, transcript_path_of
 
 DIFF_AUDIT = pathlib.Path(__file__).resolve().parent.parent / "bin/diff-audit"
 TRIGGER = re.compile(r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*gh\s+pr\s+(create|ready)\b([^;&|)\n]*)")
@@ -85,33 +85,10 @@ def is_release(pr):
     return pr["baseRefName"] == "main" and pr["headRefName"] == "staging" and not pr["isCrossRepository"]
 
 
-def tool_uses(path):
-    with path.open(errors="ignore") as handle:
-        for line in handle:
-            if '"tool_use"' not in line and '"tool_calls"' not in line:
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(record, dict):
-                continue
-            message = record.get("message")
-            content = message.get("content") if isinstance(message, dict) else None
-            for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_use":
-                    tool_input = block.get("input")
-                    yield str(block.get("name") or ""), tool_input if isinstance(tool_input, dict) else {}
-            if record.get("type") == "PLANNER_RESPONSE":
-                for call in record.get("tool_calls") or []:
-                    if isinstance(call, dict):
-                        yield str(call.get("name") or ""), decode_ag_args(call.get("args"))
-
-
 def session_tool_uses(transcript):
     main = pathlib.Path(transcript)
     files = [main, *sorted(main.with_suffix("").glob("subagents/*.jsonl"))] if transcript and main.is_file() else []
-    return [use for path in files for use in tool_uses(path)]
+    return [(name, args) for path in files for kind, data in transcript_events(path) if kind == "call" for _, name, args in (data,)]
 
 
 def audit_problems(base, body, cwd):
@@ -206,15 +183,10 @@ def check(pr, payload, cwd):
 
 def say_note(text, emit):
     if emit == "antigravity":
+        print(text, file=sys.stderr)
         print("{}")
         return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
-
-
-def done_empty(emit):
-    if emit == "antigravity":
-        print("{}")
-    return 0
 
 
 def main():
@@ -222,19 +194,20 @@ def main():
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        return done_empty(emit)
+        return post_empty(emit)
     if not isinstance(payload, dict):
-        return done_empty(emit)
-    tool_name, tool_input, _, _, _ = extract_call(payload)
+        return post_empty(emit)
+    call = extract_call(payload)
+    tool_name, tool_input = call.name, call.args
     if tool_name in MCP_CREATE_TOOLS or tool_name in MCP_UPDATE_TOOLS:
         selector = mcp_pr_selector(tool_name, tool_input, payload)
         if selector is None:
-            return done_empty(emit)
+            return post_empty(emit)
     else:
         command = str(tool_input.get("command") or tool_input.get("CommandLine") or "")
         trigger = TRIGGER.search(without_quoted_text(command))
         if not trigger:
-            return done_empty(emit)
+            return post_empty(emit)
         selector = named_pr(*trigger.groups(), payload)
     cwd = payload.get("cwd") or "."
     result = run(cwd, "gh", "pr", "view", *selector, "--json", PR_FIELDS)
@@ -242,14 +215,14 @@ def main():
         if NO_PR not in result.stderr:
             say_note(f"pr-proof could not read the PR, so it checked nothing: {result.stderr.strip()[-200:]}", emit)
             return 0
-        return done_empty(emit)
+        return post_empty(emit)
     try:
         pr = json.loads(result.stdout)
     except ValueError:
         say_note(f"pr-proof could not parse the PR from gh, so it checked nothing: {result.stdout.strip()[:200]}", emit)
         return 0
     if pr["state"] != "OPEN" or pr["isDraft"] or is_release(pr):
-        return done_empty(emit)
+        return post_empty(emit)
     problems, notes = check(pr, payload, cwd)
     if problems:
         undo = run(cwd, "gh", "pr", "ready", pr["url"], "--undo")
@@ -267,7 +240,7 @@ def main():
     if notes:
         say_note(" ".join(notes), emit)
         return 0
-    return done_empty(emit)
+    return post_empty(emit)
 
 
 if __name__ == "__main__":

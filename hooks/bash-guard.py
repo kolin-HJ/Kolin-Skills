@@ -200,7 +200,8 @@ def main() -> int:
         return allow_empty(emit)
     codex = "--client" in sys.argv[1:] and "codex" in sys.argv[1:]
     claude = not codex
-    tool_name, tool_input, _, _, _ = extract_call(payload)
+    call = extract_call(payload)
+    tool_name, tool_input = call.name, call.args
     if tool_name in MCP_MERGE_TOOLS:
         if not tool_input.get("auto"):
             blocked = merge_block_for(tool_input.get("number"), tool_input.get("repository"), payload.get("cwd") or ".")
@@ -250,7 +251,9 @@ def main() -> int:
     if emit == "antigravity":
         print(json.dumps({"decision": "allow", "overwrite": {cmd_key: updated[cmd_key]}}))
         return 0
-    output = {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated}
+    output = {"hookEventName": "PreToolUse", "updatedInput": updated}
+    if codex:
+        output["permissionDecision"] = "allow"
     if gate_logs:
         notes.insert(0, GATE_LOG_NOTE.format(logs=", ".join(gate_logs)))
     if notes:
