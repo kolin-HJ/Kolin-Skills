@@ -54,6 +54,8 @@ DANGEROUS_PUSH_LONG = ("--force", "--delete", "--mirror", "--prune")
 DANGEROUS_PUSH_PREFIX = ("--for", "--de", "--m", "--pru")
 FORBIDDEN_PUSH_MSG = "force-push, delete and mirror pushes are forbidden. Push a new commit to a work branch instead."
 MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
+ATLAS_REPO = "kolin-hj/hj-atlas"
+ATLAS_MERGE_SKIP = re.compile(r"(?:^|\s)--(?:auto|admin)(?:\s|=|$)")
 
 
 class ParseError(Exception):
@@ -493,6 +495,35 @@ def file_in_install(path, cwd):
     return None
 
 
+def github_repo(value):
+    if not value:
+        return ""
+    text = unquote(value.strip().strip("'\""))
+    text = re.sub(r"^[A-Za-z][\w+.-]*://", "", text)
+    text = re.sub(r"^[^@\s]+@", "", text)
+    first = text.split("/", 1)[0]
+    if ":" in first:
+        text = text.replace(":", "/", 1)
+    text = re.split(r"[?#]", text)[0].rstrip("/")
+    if text.lower().endswith(".git"):
+        text = text[:-4]
+    parts = [p for p in text.split("/") if p]
+    if len(parts) >= 2:
+        return f"{parts[-2]}/{parts[-1]}".lower()
+    return ""
+
+
+def origin_repo(cwd):
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd or ".", "remote", "get-url", "origin"],
+            text=True, capture_output=True, timeout=20,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    return github_repo(result.stdout.strip()) if result.returncode == 0 else ""
+
+
 def pr_base_branch(cwd, pr=None, repo=None):
     args = ["gh", "pr", "view"]
     if pr:
@@ -549,8 +580,11 @@ def check_command(cmd, cwd):
         repo_match = re.search(r"(?:-R|--repo)[= ](\S+)", cmd)
         if not pr_match:
             return "gh pr merge needs a PR number. Pass it as an argument."
-        base = pr_base_branch(cwd, pr=pr_match.group(1), repo=repo_match.group(1) if repo_match else None)
-        if not base or PROTECTED_BRANCH.match(base):
+        flagged = repo_match.group(1) if repo_match else None
+        base = pr_base_branch(cwd, pr=pr_match.group(1), repo=flagged)
+        repo = github_repo(flagged) if flagged else origin_repo(cwd)
+        atlas_main = repo == ATLAS_REPO and (base or "").lower() == "main" and not ATLAS_MERGE_SKIP.search(cmd)
+        if not atlas_main and (not base or PROTECTED_BRANCH.match(base)):
             return f"merging into {base or 'an unknown base'} needs Kolin; it changes only through a PR that Kolin merges. Ask Kolin to merge."
     else:
         auto = run_check(gh_auto_flag)

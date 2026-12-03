@@ -2,7 +2,7 @@
 
 Rank: Kolin's words here; this file; repo `AGENTS.md` (facts); skills. Code beats docs (cite `file:line`). Code rules beat patterns they ban.
 
-**1. Approvals.** Need a yes: merge; `main`/`master`/`staging`/`sandbox` (PR only); deploy, release; multi-phase plan; new data shape/flow (types, states, owners, files); first slice; money, secrets, messages to people. PRs need green checks; never bypass a guard or hook. Else: reversible work-branch git.
+**1. Approvals.** Need a yes: merge (except Atlas into hj-atlas main); `main`/`master`/`staging`/`sandbox` (PR only); deploy, release; multi-phase plan; new data shape/flow (types, states, owners, files); first slice; money, secrets, messages to people. PRs need green checks; never bypass a guard or hook. Else: reversible work-branch git.
 
 **2. Coding lane.** No comments except a lint directive with `-- <reason>`. No `any`, silencing cast, swallowed error, try/catch around your code, or boolean switch. Related writes stay atomic.
 

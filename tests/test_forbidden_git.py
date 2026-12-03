@@ -274,6 +274,44 @@ class ForbiddenGitHookTests(unittest.TestCase):
                 env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
                 self.assertEqual(run_hook(GH + " pr merge 5", directory, env).returncode, expected)
 
+    def run_pr_merge(self, command, base="main", origin=None):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = pathlib.Path(directory, GH)
+            fake.write_text("#!/bin/sh\necho " + base + "\n")
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
+            cwd = directory
+            if origin is not None:
+                cwd = str(pathlib.Path(directory, "repo"))
+                pathlib.Path(cwd).mkdir()
+                subprocess.run(["git", "init", "-q", "-b", "main", cwd], check=True)
+                subprocess.run(["git", "-C", cwd, "remote", "add", "origin", origin], check=True)
+            return run_hook(command, cwd, env).returncode
+
+    def test_atlas_may_merge_its_own_prs_into_main(self):
+        atlas_https = "https://github.com/kolin-HJ/hj-atlas.git"
+        atlas_ssh = "git@github.com:kolin-HJ/hj-atlas.git"
+        cases = [
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "main", 0),
+            (GH + " pr merge 12 --repo kolin-HJ/hj-atlas --squash", None, "main", 0),
+            (GH + " pr merge 12", atlas_https, "main", 0),
+            (GH + " pr merge 12 -R github.com/kolin-HJ/hj-atlas", None, "main", 0),
+            (GH + " pr merge 12 -R https://github.com/kolin-HJ/hj-atlas", None, "main", 0),
+            (GH + " pr merge 12", atlas_ssh, "main", 0),
+            (GH + " pr merge 12 -R KOLIN-HJ/HJ-ATLAS", None, "main", 0),
+            (GH + " pr merge 12 -R kolin-HJ/hj-plm", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas --auto", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas --admin", None, "main", 2),
+            (GH + " api -X PUT repos/kolin-HJ/hj-atlas/pulls/12/merge", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas && git push", None, "main", 2),
+            (GH + " pr merge 12 --repo kolin-HJ/hj-plm", atlas_https, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "master", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "sandbox", 2),
+        ]
+        for command, origin, base, expected in cases:
+            with self.subTest(command=command, origin=origin, base=base):
+                self.assertEqual(self.run_pr_merge(command, base=base, origin=origin), expected)
+
     def test_a_read_only_search_that_mentions_pr_merge_is_allowed(self):
         self.check(PR_MERGE_MENTIONS_ALLOWED, 0)
 

@@ -128,7 +128,7 @@ Hooks block an action and tell the agent why and what to do instead. They do not
 
 | 🚫 Blocked | Why |
 |---|---|
-| Push to `main`, `master`, `staging`, `sandbox`; force push; `--no-verify`; auto-merge; API merges | Protected branches change only through a PR, and a merge into any of them needs me. An agent may create a missing protected branch with `gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/staging -f sha=<sha>`; GitHub rejects it if the branch exists. Moving or deleting one through the API is blocked |
+| Push to `main`, `master`, `staging`, `sandbox`; force push; `--no-verify`; auto-merge; API merges | Protected branches change only through a PR, and a merge into any of them needs me. Plain `gh pr merge` into main on kolin-HJ/hj-atlas is the exception. An agent may create a missing protected branch with `gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/staging -f sha=<sha>`; GitHub rejects it if the branch exists. Moving or deleting one through the API is blocked |
 | Reading a `.env` file | Secrets stay out of the agent's context. `.env.example` stays readable |
 | Starting a database in Docker | Agents use the native Supabase CLI instead (see `local-supabase`) |
 | Marking a PR ready with no `## Verification`, or with a reward hack such as a skipped test | The PR goes back to draft, so a PR with no proof does not reach me |
@@ -280,7 +280,7 @@ Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `perm
 
 | Hook | Tools | What it does |
 |---|---|---|
-| `gate/git_guard.py hook` | Claude Code, Codex, Antigravity | Blocks pushes to protected branches, PR merges (shell and T3 MCP `pull_request_merge`) into `main`, `master`, `staging` and `sandbox`, force push, `--no-verify`, auto-merge, and edits to hook files |
+| `gate/git_guard.py hook` | Claude Code, Codex, Antigravity | Blocks pushes to protected branches, PR merges (shell and T3 MCP `pull_request_merge`) into `main`, `master`, `staging` and `sandbox` (plain `gh pr merge` into main on kolin-HJ/hj-atlas is allowed), force push, `--no-verify`, auto-merge, and edits to hook files |
 | `block-env-reads.py` | Claude Code, Codex, Antigravity | Blocks `.env` reads. `.env.example` stays readable |
 | `bash-guard.py` | Claude Code, Codex | Blocks Docker databases, blocks `gh pr merge` and T3 MCP `pull_request_merge` until checks are green, keeps gate output unfiltered, and queues heavy jobs into 3 shared slots |
 | `heavy-slot.py` | Claude Code, Codex (through `bash-guard`) | Gives each heavy job a slot and keeps the Mac awake while it runs |
