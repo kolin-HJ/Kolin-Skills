@@ -156,18 +156,19 @@ class NativeHookPayloadTests(unittest.TestCase):
             self.assertEqual(many.stderr.count("Lint: 1 error on lines you changed in"), 4, many.stderr)
             self.assertIn("Not linted, so run the repo's lint for: e.ts.", many.stderr)
 
-    def lint_with_fake_linters(self, eslint_messages, oxlint_script):
+    def lint_with_fake_linters(self, eslint_messages, oxlint_script, include_oxlint=True):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "package.json").write_text("{}")
-            (root / ".oxlintrc.json").write_text("{}")
+            if include_oxlint:
+                (root / ".oxlintrc.json").write_text("{}")
             (root / "edited.ts").write_text("const value = 1;\n")
             bin_dir = root / "node_modules/.bin"
             bin_dir.mkdir(parents=True)
-            for name, script in (
-                ("eslint", f"print(json.dumps([{{'messages': {eslint_messages!r}}}]))\nsys.exit(1)\n"),
-                ("oxlint", oxlint_script),
-            ):
+            linters = [("eslint", f"print(json.dumps([{{'messages': {eslint_messages!r}}}]))\nsys.exit(1)\n")]
+            if include_oxlint:
+                linters.append(("oxlint", oxlint_script))
+            for name, script in linters:
                 executable = bin_dir / name
                 executable.write_text(f"#!{sys.executable}\nimport json,sys\n{script}")
                 executable.chmod(0o755)
@@ -196,9 +197,11 @@ class NativeHookPayloadTests(unittest.TestCase):
                 "labels": [{"span": {"line": 1, "column": 1}}]}
         quiet = self.lint_with_fake_linters(
             eslint_noise, f"print(json.dumps({{'diagnostics': {oxlint_noise!r}}}))\nsys.exit(1)\n")
+        quiet_eslint = self.lint_with_fake_linters(eslint_noise, "", include_oxlint=False)
         blocked = self.lint_with_fake_linters(
             eslint_noise, f"print(json.dumps({{'diagnostics': {oxlint_noise + [real]!r}}}))\nsys.exit(1)\n")
         self.assertEqual((quiet.returncode, quiet.stdout, quiet.stderr), (0, "", ""))
+        self.assertEqual((quiet_eslint.returncode, quiet_eslint.stdout, quiet_eslint.stderr), (0, "", ""))
         self.assertEqual(blocked.returncode, 2, blocked.stderr)
         self.assertIn("Lint: 1 error on lines you changed in edited.ts", blocked.stderr)
         self.assertIn("(eslint(no-restricted-syntax))", blocked.stderr)
@@ -232,13 +235,13 @@ class NativeHookPayloadTests(unittest.TestCase):
             agents.mkdir(parents=True)
             (agents / "senior-reviewer.md").write_text(
                 "---\nname: senior-reviewer\ntools: Read, Grep, Glob, Bash\nmodel: claude-sonnet-5-5\n---\n")
-            (agents / "repo-builder.md").write_text("---\nname: repo-builder\n---\n")
+            (agents / "repo-helper.md").write_text("---\nname: repo-helper\n---\n")
             nested = pathlib.Path(directory, "app/src")
             nested.mkdir(parents=True)
             cases = [
                 ({"subagent_type": "senior-reviewer"}, "opus"),
                 ({"subagent_type": "senior-reviewer", "model": "sonnet"}, None),
-                ({"subagent_type": "repo-builder", "model": "opus"}, None),
+                ({"subagent_type": "repo-helper", "model": "opus"}, None),
                 ({"subagent_type": "general-purpose"}, None),
                 ({"subagent_type": "Explore"}, "sonnet"),
                 ({"subagent_type": "Explore", "model": "opus"}, None),
@@ -305,12 +308,19 @@ class NativeHookPayloadTests(unittest.TestCase):
 
     def test_agent_model_runs_a_builder_on_sonnet_unless_the_brief_gives_a_model_reason(self):
         with tempfile.TemporaryDirectory() as directory:
+            agents = pathlib.Path(directory) / ".claude/agents"
+            agents.mkdir(parents=True)
+            (agents / "plm-implementer.md").write_text("---\nname: plm-implementer\nmodel: claude-opus-5-5\n---\n")
             cases = [
                 ({"subagent_type": "poteto-agent", "model": "opus", "prompt": "Build the grid."}, "sonnet"),
                 ({"subagent_type": "poteto-agent", "model": "claude-fable-5-2", "prompt": "Build the grid."}, "sonnet"),
                 ({"subagent_type": "poteto-agent", "model": "opus", "prompt": "Build the queue.\nModel reason: lock-free code, wrong twice on sonnet."}, None),
                 ({"subagent_type": "poteto-agent", "model": "sonnet", "prompt": "Build the grid."}, None),
                 ({"subagent_type": "poteto-agent", "prompt": "Build the grid."}, None),
+                ({"subagent_type": "plm-implementer", "prompt": "Build the form."}, "sonnet"),
+                ({"subagent_type": "plm-implementer", "prompt": "Build the form.\nModel reason: complex schema."}, None),
+                ({"subagent_type": "repo-builder", "model": "opus", "prompt": "Build the widget."}, "sonnet"),
+                ({"subagent_type": "verifier", "model": "opus", "prompt": "Check the page."}, "sonnet"),
             ]
             for tool_input, expected in cases:
                 with self.subTest(tool_input=tool_input):

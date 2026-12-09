@@ -4,10 +4,13 @@ import pathlib
 import re
 import sys
 
+from gate.transcript import is_user_prompt
+
 SEAT_FLOORS = {"senior-reviewer": "opus"}
 MEETS_FLOOR = {"opus": ("opus", "fable", "mythos")}
-SEAT_CEILINGS = {"poteto-agent": "sonnet"}
-ABOVE_CEILING = {"sonnet": ("opus", "fable", "mythos")}
+SEAT_CEILINGS = {"poteto-agent": "sonnet", "verifier": "sonnet"}
+SEAT_CEILING_SUFFIXES = ("-implementer", "-builder", "-verifier")
+ABOVE_CEILING = {"sonnet": ("opus", "fable", "mythos", "inherit")}
 DELEGATE_TOOLS = {"mcp__t3-code__delegate_task", "mcp_t3-code_delegate_task"}
 DELEGATE_SONNET_ROLES = {"implementation", "research", "test"}
 DELEGATE_SONNET_MODEL = "claude-sonnet-5-5"
@@ -79,18 +82,6 @@ def is_review_seat(agent, tool_input, tool_name=""):
     return agent in ("senior-reviewer", "judge") or agent.endswith("-reviewer") or is_interrogate_call(tool_input)
 
 
-def is_user_prompt(record):
-    if record.get("type") != "user" or record.get("promptSource") == "system":
-        return False
-    if any(record.get(key) for key in ("isMeta", "isSidechain", "isCompactSummary", "origin")):
-        return False
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, str):
-        return True
-    return isinstance(content, list) and not any(isinstance(block, dict) and block.get("type") == "tool_result" for block in content)
-
-
 def reviews_since_user_spoke(transcript_path, exclude_id=None):
     if not transcript_path:
         return 0
@@ -133,6 +124,14 @@ def reviews_since_user_spoke(transcript_path, exclude_id=None):
                 if is_review_seat(agent, inp, name):
                     count += 1
     return count
+
+
+def seat_ceiling(agent):
+    if agent in SEAT_CEILINGS:
+        return SEAT_CEILINGS[agent]
+    if agent.endswith(SEAT_CEILING_SUFFIXES):
+        return "sonnet"
+    return None
 
 
 def sonnet_equivalent(asked):
@@ -180,13 +179,17 @@ def main():
                 updated["model"] = "opus"
             reasons.append("Interrogate must run read-only; redirected general-purpose to senior-reviewer")
 
-        ceiling = SEAT_CEILINGS.get(agent)
+        ceiling = seat_ceiling(agent)
         asked = str(updated.get("model") or "").lower()
-        if ceiling and any(tier in asked for tier in ABOVE_CEILING[ceiling]) and not MODEL_REASON.search(str(tool_input.get("prompt") or "")):
+        effective = asked
+        if ceiling and not effective:
+            agent_doc = definition(agent, event.get("cwd") or os.getcwd())
+            effective = (pinned_model(agent_doc) or "").lower() if agent_doc else ""
+        if ceiling and any(tier in effective for tier in ABOVE_CEILING[ceiling]) and not MODEL_REASON.search(str(tool_input.get("prompt") or "")):
             updated["model"] = ceiling
             reasons.append(f"{agent} runs on {ceiling} unless the brief has a `Model reason:` line")
             notes.append(
-                f"This {agent} runs on {ceiling}, not {asked}: the brief gives no reason for the higher model. "
+                f"This {agent} runs on {ceiling}, not {effective}: the brief gives no reason for the higher model. "
                 "To run one unit higher, add a `Model reason: <why this unit needs it>` line to the brief."
             )
 

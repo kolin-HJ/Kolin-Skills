@@ -22,6 +22,7 @@ def invoke(hook, tool_input, *args, **payload):
             text=True,
             capture_output=True,
             cwd=directory,
+            env={**os.environ, "HOME": directory},
             timeout=10,
         )
 

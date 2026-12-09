@@ -8,9 +8,20 @@ import sys
 import uuid
 
 from gate.git_guard import ATLAS_REPO, github_repo, origin_repo
+from gate.transcript import is_user_prompt
 
 
 SLOT = pathlib.Path.home() / ".kolin-skills/bin/heavy-slot.py"
+GATE_RUN = pathlib.Path.home() / ".local/bin/gate-run"
+SIMPLE_GATE = re.compile(
+    r"^(?:pnpm|npm|yarn|bun)[ \t]+(?:run[ \t]+)?(?:(?:-s|--silent)[ \t]+)?(?:check|test|build|typecheck|lint)(?:[ \t]+[\w.:/@=-]+)*\Z"
+    r"|^(?:npx|bunx)[ \t]+(?:vitest|tsc|playwright|turbo)(?:[ \t]+[\w.:/@=-]+)*\Z"
+    r"|^(?:vitest|tsc|pytest)(?:[ \t]+[\w.:/@=-]+)*\Z"
+)
+FAIL_LOOP_THRESHOLD = 3
+TRANSCRIPT_TAIL_BYTES = 262144
+EXIT_CODE_LINE = re.compile(r"^(?:Exit code|Command exited with code)\s+\d+\s*$", re.I)
+NORMALIZE_TOKEN = re.compile(r"\b\d+\b|/[^\s:'\"]+")
 TIMEOUT_MS = {False: (120_000, 600_000), True: (1_800_000, 7_200_000)}
 HEREDOC = re.compile(
     r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1.*?^\s*\2\s*$",
@@ -24,7 +35,7 @@ HEAVY = re.compile(
     r"check|test|build|typecheck|lint|model-check"
     r"|verify(?![ \t]+(?:goto|click|type|press|eval|sql|screenshot|snapshot|text|rows|logs|status|doctor|http|ready|help|wait-[\w-]+)\b)"
     r")\b"
-    r"|(?:npx\s+|bunx\s+|pnpm\s+(?:exec\s+)?)?(?:\S*/)?(?:vitest|tsc|playwright|turbo|next\s+build)\b"
+    r"|(?:npx\s+|bunx\s+|pnpm\s+(?:exec\s+)?)?(?:\S*/)?(?:vitest|tsc|playwright|turbo|pytest|next\s+build)\b"
     r"|git\s+(?:-C\s+\S+\s+)?push\b"
     r"|java\b.*\btlc2\.TLC\b"
     r")"
@@ -64,8 +75,8 @@ POLL_LOOP = re.compile(
 )
 POLL_MESSAGE = (
     "Blocked: this command waits by polling (a `sleep` of 5 s or more, or an until/while loop that sleeps). "
-    "Run the job itself with run_in_background: true, then let the harness notify you (or use Monitor), "
-    "and do other work meanwhile."
+    "Run the job itself with run_in_background: true and let the harness notify you, "
+    "or use `wait-ready --port <p> | --url <u> | --file <f> | --pid-exit <pid>` for deterministic readiness."
 )
 MAX_CLAMPED_SLOT_WAIT_MS = 120_000
 SLOT_CLAMP_NOTE = (
@@ -193,6 +204,81 @@ def drop_gate_filters(command: str):
         command = command[:gate.start("gate")] + block + command[end:]
 
 
+def error_signature(content):
+    if isinstance(content, list):
+        text = "\n".join(str(b.get("text") or "") for b in content if isinstance(b, dict))
+    else:
+        text = str(content or "")
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not EXIT_CODE_LINE.match(stripped):
+            return NORMALIZE_TOKEN.sub("#", stripped)[:120], stripped[:120]
+    return None, None
+
+
+def repeat_failure_note(transcript_path):
+    if not transcript_path:
+        return None
+    path = pathlib.Path(transcript_path)
+    if not path.is_file():
+        return None
+    with path.open("rb") as handle:
+        size = path.stat().st_size
+        if size > TRANSCRIPT_TAIL_BYTES:
+            handle.seek(size - TRANSCRIPT_TAIL_BYTES)
+            handle.readline()
+        lines = handle.read().decode("utf-8", errors="replace").splitlines()
+    bash_ids = set()
+    streak_sig = None
+    streak_sample = ""
+    streak = 0
+    for line in lines:
+        if '"tool_use"' not in line and '"tool_result"' not in line and '"type":"user"' not in line and '"type": "user"' not in line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        if is_user_prompt(record):
+            streak_sig = None
+            streak = 0
+            continue
+        content = (record.get("message") or {}).get("content") if isinstance(record.get("message"), dict) else None
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            kind = block.get("type")
+            if kind == "tool_use" and block.get("name") == "Bash" and block.get("id"):
+                bash_ids.add(block["id"])
+            elif kind == "tool_result" and block.get("tool_use_id") in bash_ids:
+                if block.get("is_error"):
+                    sig, sample = error_signature(block.get("content"))
+                    if sig and sig == streak_sig:
+                        streak += 1
+                    else:
+                        streak_sig = sig
+                        streak_sample = sample or ""
+                        streak = 1 if sig else 0
+                else:
+                    streak_sig = None
+                    streak = 0
+    if streak >= FAIL_LOOP_THRESHOLD:
+        return (
+            f"Circuit breaker: {streak} consecutive Bash calls failed with the same error ({streak_sample}). "
+            "Stop retrying variations—read the full error or source file, diagnose the root cause, or change approach."
+        )
+    return None
+
+
+def wrap_simple_gate(command: str) -> str:
+    stripped = command.strip()
+    if "\n" not in stripped and SIMPLE_GATE.match(stripped) and GATE_RUN.is_file():
+        return f"python3 {shlex.quote(str(GATE_RUN))} -- {stripped}"
+    return command
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -227,9 +313,14 @@ def main() -> int:
 
     heavy = HEAVY.search(code) and not LONG_LIVED.search(code)
     command, gate_logs = drop_gate_filters(command)
+    if heavy:
+        command = wrap_simple_gate(command)
 
     updated = {**tool_input, "command": quote_globs(command)}
     notes = []
+    loop_note = repeat_failure_note(payload.get("transcript_path") or "") if claude else None
+    if loop_note:
+        notes.append(loop_note)
     if heavy:
         default_ms, ceiling_ms = TIMEOUT_MS[background]
         timeout_ms = tool_input.get("timeout") or default_ms
@@ -242,9 +333,11 @@ def main() -> int:
             final_timeout_ms = min(timeout_ms + max_wait_ms, ceiling_ms)
         prefix = f"python3 {shlex.quote(str(SLOT))} $$ {max_wait_ms // 1000}\n"
         updated = {**updated, "command": prefix + updated["command"], "timeout": final_timeout_ms}
-    if updated == tool_input:
+    if updated == tool_input and not notes:
         return 0
-    output = {"hookEventName": "PreToolUse", "updatedInput": updated}
+    output = {"hookEventName": "PreToolUse"}
+    if updated != tool_input:
+        output["updatedInput"] = updated
     if gate_logs:
         notes.insert(0, GATE_LOG_NOTE.format(logs=", ".join(gate_logs)))
     if notes:

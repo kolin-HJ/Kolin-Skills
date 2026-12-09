@@ -78,6 +78,8 @@ LINKS = {
     "bin/diff-audit": [".local/bin/diff-audit"],
     "bin/pglite-replay": [".local/bin/pglite-replay"],
     "bin/disk-cleanup": [".local/bin/disk-cleanup"],
+    "bin/wait-ready": [".local/bin/wait-ready"],
+    "bin/gate-run": [".local/bin/gate-run"],
 }
 MERGED_JSON = {
     "claude/settings.json": ".claude/settings.json",
@@ -99,7 +101,7 @@ LEGACY_HOOK_PATHS = [
 ]
 LEGACY_HOOK_PATHS.append("pstack-local/scripts/mode-reminder")
 WRITE_TOOLS = {"Edit", "Write", "NotebookEdit"}
-SPEND_CAPS = {"subagent_model": "sonnet", "max_compact_window": 250_000}
+SPEND_CAPS = {"subagent_model": "sonnet", "max_compact_window": 400_000}
 TRUNK = "main"
 REQUIRED_TOOLS = {
     "jq": "claude/statusline.sh formats the status line with it",
