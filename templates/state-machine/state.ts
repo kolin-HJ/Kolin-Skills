@@ -1,3 +1,5 @@
+import { assertNever } from "./invariant.ts";
+
 export type State =
   | { kind: "idle" }
   | { kind: "pending"; id: string }
@@ -25,9 +27,7 @@ export function transition(state: State, event: Event): State {
     case "done":
     case "failed":
       return event.type === "reset" ? { kind: "idle" } : state;
-    default: {
-      const exhausted: never = state;
-      return exhausted;
-    }
+    default:
+      return assertNever(state);
   }
 }

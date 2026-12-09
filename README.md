@@ -151,7 +151,7 @@ A skill starts in one of three ways:
 |---|---|---|
 | `pstack-local` | 💬 | Maps pstack Cursor tool names to Claude Code, Codex, Cursor, Grok Bot and Antigravity |
 | `ui-bar` | 💬 | Kolin's UI and UX quality bar: 390/1440 px proof, mobile cards for tables, 44 px tap targets, tokens only, library picks and craft bar |
-| `repo-standard` | ⌨️ | My bar for a finished repo: layout, size budgets, quality bars, gate design, the UI bar, and a checklist to audit a repo |
+| `repo-standard` | ⌨️ | My 7-pillar deterministic-engineering bar and repo audit (Codebase Shape, Static Analysis, Testing, Formal Methods, Runtime, Feedback Loop, Agent Judgment): audit → acceptance criteria → phased implementation |
 | `full-send` | ⌨️ "full send" | Takes a task all the way to a green, proven PR that is ready to merge, then stops. It never merges |
 | `local-supabase` | 💬 "start a local database" | Runs a local Supabase or Postgres for each checkout, never in Docker |
 | `user-notes` | ⌨️ "release notes for PR 42" | Asks which format I want (text, graphic or video), then writes short release notes for users |
@@ -265,6 +265,7 @@ Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `perm
 | `kolin-skills stacks` | Lists running local Supabase stacks and `verify launch` servers (a `.verify/state.json` in a T3 or Codex worktree). `--stop` stops the idle ones (a Supabase owner gets SIGTERM; a verify server gets the repo's own `pnpm -s verify cleanup`, which also stops its Chrome), and each Claude session start runs it with `--idle-hours 2` |
 | `kolin-skills check` | The gate: drift, stray files, pins, spend caps, file length, tools, tests and comments. `--quick` checks only home, in seconds. `--files` checks only file length. In a worktree it skips home drift. In CI it skips home and vendored skills |
 | `kolin-skills check-drift <path>` | Fails when another repo's copy of pstack or `senior-reviewer` differs from this repo, or its policy keeps stale every-PR reviewer or `interrogate` mandates. See [`docs/consumer-drift.md`](docs/consumer-drift.md) |
+| `kolin-skills audit [path]` | Deterministically measures 30-day outcomes (`fix`/`revert` share, 7-day same-file follow-up fixes) and the 7 engineering pillars on any repo (`--days N`, `--json`) |
 | `pr-body <base> --feature NAME=PATHS` | Prints a one-screen PR body skeleton: a line per feature with its size, Check these and Verification |
 | `diff-audit <base>` | Flags reward hacks and slop in a diff: skipped tests, edited assertions, comments, new dependencies, growth in `AGENTS.md` |
 | `feature-budget` | Counts each feature's files and lines against the plan's budget. A feature is a `features/<name>/` folder or a plan entry with `paths`. Report only, except `--base <ref>`, which fails when a feature over twice its budget grew since that ref |

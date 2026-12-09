@@ -1,6 +1,7 @@
 import argparse
 
 from kolin_skills.apply import import_into_repo, pull, run_apply
+from kolin_skills.audit import run_audit
 from kolin_skills.check import check, check_drift, check_quick
 from kolin_skills.helpers import QUICK_CHECK_SECONDS
 from kolin_skills.stacks import stacks
@@ -29,11 +30,15 @@ def main():
     stacks_parser.add_argument("--idle-hours", type=float, default=6, help="a stack is idle only after it has run this many hours; the 2-hour transcript window stays fixed")
     check_parser = commands.add_parser("check", help="the gate: drift, strays, missing skills, spend caps, file length and tests")
     check_mode = check_parser.add_mutually_exclusive_group()
-    check_mode.add_argument("--files", action="store_true", help="only the 1,000-line file limit")
+    check_mode.add_argument("--files", action="store_true", help="fast static checks: file length, instruction size, skill refs, hook commands, template paths")
     check_mode.add_argument("--quick", action="store_true", help=f"home only, under {QUICK_CHECK_SECONDS}s: links resolve, hooks and policy are wired, self-invoking skills are not model-locked")
     check_parser.add_argument("target", nargs="?", help="scan this tree for a vendored pstack pin, synced senior-reviewer, or every-PR reviewer gate that drifted from this repo (skips the rest of the gate)")
     drift_parser = commands.add_parser("check-drift", help="fail when a tree's vendored pstack, synced senior-reviewer, or every-PR reviewer gate drifts from this repo")
     drift_parser.add_argument("target", help="repo root to scan")
+    audit_parser = commands.add_parser("audit", help="deterministically measure outcomes and the 7 engineering pillars on a repo")
+    audit_parser.add_argument("target", nargs="?", default=".", help="repo root to audit (default: current directory)")
+    audit_parser.add_argument("--days", type=int, default=30, help="outcome lookback window in days (default: 30)")
+    audit_parser.add_argument("--json", dest="output_format", action="store_const", const="json", default="text", help="emit machine-readable JSON")
     commands.add_parser("install", help="first run on a machine: upstream, apply, check")
     args = parser.parse_args()
     if args.command == "apply":
@@ -54,5 +59,7 @@ def main():
         return check(files_only=args.files)
     if args.command == "check-drift":
         return check_drift(args.target)
+    if args.command == "audit":
+        return run_audit(args.target, days=args.days, output_format=args.output_format)
     fetched = upstream()
     return check() or fetched
