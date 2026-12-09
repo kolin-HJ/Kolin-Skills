@@ -127,18 +127,22 @@ def lint_did_not_run(linter, outcome, output):
     }
 
 
+def has_oxlint(root):
+    return os.path.exists(os.path.join(root, "node_modules/.bin/oxlint")) and any(
+        os.path.exists(os.path.join(root, c)) for c in OXLINT_CONFIGS
+    )
+
+
 def lint(path):
     pkg = find_up(os.path.dirname(path), "package.json")
     if not pkg:
         return []
     root = os.path.dirname(pkg)
-    messages = []
-    for name, linter in (("eslint", eslint_messages), ("oxlint", oxlint_messages)):
-        try:
-            messages += linter(path, root)
-        except subprocess.TimeoutExpired:
-            messages.append(lint_did_not_run(name, "timed out after {}s".format(LINT_TIMEOUT_SECONDS), ""))
-    return messages
+    name, linter = ("oxlint", oxlint_messages) if has_oxlint(root) else ("eslint", eslint_messages)
+    try:
+        return linter(path, root)
+    except subprocess.TimeoutExpired:
+        return [lint_did_not_run(name, "timed out after {}s".format(LINT_TIMEOUT_SECONDS), "")]
 
 
 def eslint_messages(path, root):
@@ -163,9 +167,6 @@ def eslint_messages(path, root):
 
 def oxlint_messages(path, root):
     oxlint = os.path.join(root, "node_modules/.bin/oxlint")
-    if not os.path.exists(oxlint) or not any(
-            os.path.exists(os.path.join(root, c)) for c in OXLINT_CONFIGS):
-        return []
     cmd = [oxlint, "--format", "json"]
     if os.path.exists(os.path.join(root, "node_modules/.bin/tsgolint")):
         cmd.append("--type-aware")

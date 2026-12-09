@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import pathlib
+import socket
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def parse_host_port(spec):
+    if spec.startswith("[") and "]:" in spec:
+        host, port_text = spec[1:].split("]:", 1)
+    elif ":" in spec:
+        host, port_text = spec.rsplit(":", 1)
+        host = host or "localhost"
+    else:
+        host, port_text = "localhost", spec
+    try:
+        port = int(port_text)
+    except ValueError:
+        return None
+    if not 1 <= port <= 65535:
+        return None
+    return host, port
+
+
+def port_ready(host, port, probe_timeout):
+    try:
+        with socket.create_connection((host, port), timeout=probe_timeout):
+            return True
+    except OSError:
+        return False
+
+
+def url_ready(url, expected_status, probe_timeout):
+    req = urllib.request.Request(url, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=probe_timeout) as response:
+            code = response.status
+            return code == expected_status if expected_status else 200 <= code < 400
+    except urllib.error.HTTPError as error:
+        return bool(expected_status and error.code == expected_status)
+    except OSError:
+        return False
+
+
+def file_ready(path_text, contains):
+    path = pathlib.Path(path_text)
+    try:
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        if contains is None:
+            return True
+        return contains in path.read_text(errors="replace")
+    except OSError:
+        return False
+
+
+def pid_exited(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="wait-ready", description="Wait deterministically for a port, HTTP URL, file or PID exit without shell polling loops.")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--port", help="TCP port or host:port (e.g. 3000, 127.0.0.1:5432, [::1]:3000)")
+    target.add_argument("--url", help="HTTP(S) URL to return 2xx/3xx (or --status)")
+    target.add_argument("--file", help="File path that must exist and be non-empty")
+    target.add_argument("--pid-exit", type=int, help="Positive PID to wait until it exits")
+    parser.add_argument("--status", type=int, help="Exact HTTP status code required with --url")
+    parser.add_argument("--contains", help="Substring required inside --file")
+    parser.add_argument("--timeout", type=float, default=30.0, help="Max seconds to wait (default: 30)")
+    parser.add_argument("--interval", type=float, default=0.2, help="Probe interval seconds (default: 0.2)")
+    args = parser.parse_args(argv)
+    if args.timeout <= 0 or args.interval <= 0:
+        print("wait-ready: --timeout and --interval must be positive", file=sys.stderr)
+        return 2
+    if args.port:
+        parsed = parse_host_port(args.port)
+        if parsed is None:
+            print(f"wait-ready: invalid --port {args.port!r}; expected PORT or HOST:PORT (1-65535)", file=sys.stderr)
+            return 2
+        host, port = parsed
+        label = f"port {host}:{port}"
+        probe = lambda rem: port_ready(host, port, min(1.0, rem))
+    elif args.url:
+        parsed_url = urllib.parse.urlparse(args.url)
+        if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+            print(f"wait-ready: invalid --url {args.url!r}; expected http:// or https:// URL", file=sys.stderr)
+            return 2
+        label = f"url {args.url}"
+        probe = lambda rem: url_ready(args.url, args.status, min(2.0, rem))
+    elif args.file:
+        label = f"file {args.file}"
+        probe = lambda _rem: file_ready(args.file, args.contains)
+    else:
+        if args.pid_exit <= 0:
+            print(f"wait-ready: --pid-exit must be a positive integer, got {args.pid_exit}", file=sys.stderr)
+            return 2
+        label = f"pid {args.pid_exit} exit"
+        probe = lambda _rem: pid_exited(args.pid_exit)
+    started = time.monotonic()
+    deadline = started + args.timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if probe(max(0.05, remaining)):
+            elapsed = time.monotonic() - started
+            print(f"wait-ready: {label} ready in {elapsed:.2f}s")
+            return 0
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            print(f"wait-ready: timed out after {args.timeout:.1f}s waiting for {label}", file=sys.stderr)
+            return 1
+        time.sleep(min(args.interval, remaining))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

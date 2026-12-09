@@ -18,7 +18,7 @@
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
-  "autoCompactWindow": 250000,
+  "autoCompactWindow": 400000,
   "worktree": {
     "baseRef": "head"
   },
@@ -54,8 +54,8 @@
           },
           {
             "type": "command",
-            "command": "python3 '{{REPO}}/bin/kolin-skills' stacks --stop --idle-hours 2 1>&2",
-            "timeout": 60
+            "command": "nohup python3 '{{REPO}}/bin/kolin-skills' stacks --stop --idle-hours 2 >/dev/null 2>&1 &",
+            "timeout": 5
           },
           {
             "type": "command",
@@ -195,6 +195,30 @@
     "repo-standard": "user-invocable-only",
     "user-notes": "user-invocable-only",
     "explainer": "user-invocable-only",
-    "council": "user-invocable-only"
+    "council": "user-invocable-only",
+    "anthropic-skills:hydrojug-hr": "user-invocable-only",
+    "anthropic-skills:acta-brand-guide-check": "user-invocable-only",
+    "anthropic-skills:hydrojug-bigquery": "user-invocable-only",
+    "anthropic-skills:zero-dollar-orders-report": "user-invocable-only",
+    "anthropic-skills:netsuite-sdf-roles-and-permissions": "user-invocable-only",
+    "anthropic-skills:netsuite-suitescript-upgrade": "user-invocable-only",
+    "anthropic-skills:netsuite-owasp-secure-coding": "user-invocable-only",
+    "anthropic-skills:netsuite-sdf-project-documentation": "user-invocable-only",
+    "anthropic-skills:netsuite-ai-connector-instructions": "user-invocable-only",
+    "anthropic-skills:netsuite-suitescript-records-reference": "user-invocable-only",
+    "cowork-plugin-management:create-cowork-plugin": "user-invocable-only",
+    "cowork-plugin-management:cowork-plugin-customizer": "user-invocable-only",
+    "data:data-context-extractor": "user-invocable-only",
+    "data:validate-data": "user-invocable-only",
+    "data:write-query": "user-invocable-only",
+    "data:build-dashboard": "user-invocable-only",
+    "data:explore-data": "user-invocable-only",
+    "data:sql-queries": "user-invocable-only",
+    "data:create-viz": "user-invocable-only",
+    "data:data-visualization": "user-invocable-only",
+    "data:statistical-analysis": "user-invocable-only",
+    "productivity:update": "user-invocable-only",
+    "productivity:memory-management": "user-invocable-only",
+    "productivity:start": "user-invocable-only"
   }
 }
