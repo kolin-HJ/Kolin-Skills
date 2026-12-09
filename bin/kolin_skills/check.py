@@ -55,6 +55,9 @@ SIZE_REVIEW_PASS = re.compile(
 HEAVY_REVIEW_ACTOR = re.compile(
     r"(?i)\b(interrogate|thermo(?:-nuclear[\w-]*)?|formal\s+verification|statechart)s?\b"
 )
+TEMPLATE_DIRS = ("claude", "codex", "cursor", "antigravity")
+LITERAL_HOME_PATH = re.compile(r"(?:/Users/|/home/|C:\\\\?Users\\\\?)[^\s'\"`]+")
+SKILL_LOCAL_REF = re.compile(r"(?<!\bits )`((?:references|assets)/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+)`")
 
 
 def spend_failures():
@@ -302,6 +305,33 @@ def hook_command_problems(root=REPO):
     return problems
 
 
+def template_path_problems(root=REPO):
+    problems = []
+    for folder in TEMPLATE_DIRS:
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            text = path.read_bytes().decode("utf-8", errors="replace")
+            match = LITERAL_HOME_PATH.search(text)
+            if match:
+                rel = path.relative_to(root).as_posix()
+                problems.append(f"{rel} contains literal home path {match.group(0)}; use {{{{HOME}}}} or {{{{REPO}}}} instead")
+    return problems
+
+
+def skill_reference_problems(root=REPO):
+    problems = []
+    for skill in sorted((root / "skills").glob("*/SKILL.md")):
+        text = skill.read_text()
+        for relative in sorted(set(SKILL_LOCAL_REF.findall(text))):
+            if not (skill.parent / relative).is_file():
+                problems.append(f"skills/{skill.parent.name}/SKILL.md references missing {relative}")
+    return problems
+
+
 def check_quick():
     started = time.monotonic()
     owner = wired_repo()
@@ -348,7 +378,13 @@ def python_test_failures(test_env):
 def check(files_only=False):
     failures = [f"{entry}, over the {MAX_FILE_LINES}-line limit; split it in its own change"
                 for entry in overlong_files()]
-    failures += instruction_size_problems() + unloadable_skill_problems() + hook_command_problems()
+    failures += (
+        instruction_size_problems()
+        + unloadable_skill_problems()
+        + hook_command_problems()
+        + template_path_problems()
+        + skill_reference_problems()
+    )
     if files_only:
         for failure in failures:
             print(f"FAIL: {failure}", file=sys.stderr)
@@ -377,10 +413,13 @@ def check(files_only=False):
             failures.append(f"{tool} is missing from PATH; {purpose}")
     failures += python_test_failures(test_env)
     try:
-        template_tests = subprocess.CompletedProcess([], 0) if shutil.which("node") is None else subprocess.run(["node", "--test", "skills/*/assets/**/*.test.mjs"],
+        template_tests = subprocess.CompletedProcess([], 0) if shutil.which("node") is None else subprocess.run(["node", "--test", "skills/*/assets/**/*.test.mjs", "templates/state-machine/transition.test.ts"],
                                         cwd=REPO, env=test_env, text=True, capture_output=True, timeout=300)
         if template_tests.returncode:
-            print(template_tests.stdout, file=sys.stderr)
+            if template_tests.stdout:
+                print(template_tests.stdout, file=sys.stderr)
+            if template_tests.stderr:
+                print(template_tests.stderr, file=sys.stderr)
             failures.append("skill asset tests failed")
     except subprocess.TimeoutExpired:
         failures.append("skill asset tests timed out after 300s; run node --test on skills/*/assets to find the hang")

@@ -1,0 +1,26 @@
+id: no-as-any
+language: tsx
+severity: error
+message: Avoid `as any` casts; parse at the boundary into a narrow domain type instead.
+rule:
+  pattern: $EXPR as any
+---
+id: no-empty-catch
+language: tsx
+severity: error
+message: Never swallow errors in an empty catch block; return a tagged Result or rethrow with context.
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    pattern: "{}"
+---
+id: no-raw-set-timeout
+language: tsx
+severity: error
+message: Do not call setTimeout directly in feature code; use the repo's foundation timer wrapper.
+ignores:
+  - "src/foundation/**"
+rule:
+  pattern: setTimeout($$$ARGS)

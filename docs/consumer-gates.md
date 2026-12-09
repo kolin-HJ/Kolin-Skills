@@ -11,5 +11,6 @@ The copies live in `templates/consumer-gate/` and `templates/state-machine/`.
 | Dead code | knip reports unused exports or files |
 | Function size | Report-only (`warn` in `templates/consumer-gate/lint-snippets.json`): a function over 80 lines or complexity 12 never blocks an edit or push. Prefer a folder budget (`feature-budget`) and the 1,000-line file cap |
 | Boolean switch | A boolean parameter that switches behavior. ESLint / oxlint `no-restricted-syntax` snippet in `templates/consumer-gate/lint-snippets.json` |
+| AST conventions | Recurring conventions enforced via `ast-grep` (`sg scan -r templates/consumer-gate/ast-grep-rules.yml`): `as any`, empty `catch`, raw `setTimeout` outside `src/foundation/` |
 
-State: copy `templates/state-machine/` (`State` union, `Event` union, pure `transition()`, one effect file, one test per transition).
+State and runtime invariants: copy `templates/state-machine/` (`State` union, `Event` union, pure `transition()`, one effect file, fail-fast `invariant.ts`, and `transition.test.ts`).

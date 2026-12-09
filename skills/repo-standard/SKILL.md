@@ -1,23 +1,41 @@
 ---
 name: repo-standard
-description: Kolin's bar for a repo — feature-first layout and budgets, quality bars, gate and ratchet design, the UI bar, and the checklist to audit a repo against it. Use when setting up gates, budgets or layout, when planning a rebuild, port or migration of a live feature, or when Kolin asks to audit a repo, says "what is it missing", "bring it up to standard", "close the gaps" or "make it agent-ready". Shared consumer gates live in docs/consumer-gates.md.
+description: Kolin's 7-pillar deterministic-engineering standard and repo audit — Codebase Shape, Static Analysis, Testing, Formal Methods, Runtime, Feedback Loop, and Agent Judgment. Use when setting up gates, budgets or layout, planning a rebuild/port/migration, auditing one pillar or a full repo, or when Kolin says "audit", "harden", "what is it missing", "bring it up to standard", "close the gaps" or "make it agent-ready". Detailed per-pillar prompts, matrices and acceptance criteria live in references/pillars.md; shared consumer gates live in docs/consumer-gates.md.
 disable-model-invocation: true
 ---
 
 # Repo standard
 
-What a finished repo looks like. The global policy owns approvals, code rules and tests. Shared consumer gates: `docs/consumer-gates.md`. A unit is one change that one builder finishes and one check proves.
+Replace probabilistic AI decisions with deterministic engineering constraints wherever possible. The global policy owns approvals, code rules and tests. Shared consumer gates: `docs/consumer-gates.md`. Detailed per-pillar prompts, tool matrices and acceptance criteria: `references/pillars.md`. A unit is one change that one builder finishes and one check proves.
 
 ## North star
 
-A codebase agents can manage without supervision, written so a person can read it. Pick the option an agent with little context gets right on the first try. Readable code breaks ties, because Kolin reviews by reading code. A reader opens one folder and understands one feature top to bottom, and every feature has the same shape. Gates guard this bar; they never replace it. When speed and long-term quality conflict, choose quality and say what it costs.
+A codebase agents can manage without supervision, written so a person can read it. Make the correct approach the easiest one: pick the option an agent with little context gets right on the first try. Readable code breaks ties, because Kolin reviews by reading code. A reader opens one folder and understands one feature top to bottom, and every feature has the same shape. Gates guard this bar; they never replace it. When speed and long-term quality conflict, choose quality and say what it costs.
+
+Every hardening pass follows three steps: **1. Audit and measure -> 2. Define acceptance criteria -> 3. Implement in phases** (one pillar or gap per PR, ranked by risk times reach).
+
+## The 7 pillars
+
+Load `references/pillars.md` for the audit prompts, stack-specific tool picks, risk-vs-cost rubrics and acceptance criteria. Run all 7 for a full repo audit, or one pillar when Kolin scopes to it.
+
+| Pillar | Principle | Core mechanisms |
+|---|---|---|
+| 1. Codebase Shape | Make the correct approach the easiest one | Feature-first layout and budgets (`Layout`), illegal states unrepresentable, boundary parsing/encapsulation, dead code deleted, AST codemods over textual replacement |
+| 2. Static Analysis | Catch problems before execution | Strict types, type-aware lint/format, circular-dep/boundary/unused-export checks, ratchets and banned APIs, conventions converted into automated rules in CI |
+| 3. Testing | Verify behavior instead of trusting generated code | Integration and E2E first, recorded contract fixtures, property-based/fuzz/differential/snapshot chosen by risk, report-only mutation testing, fast `<60s` no sleeps |
+| 4. Formal Methods | Mathematically verify critical invariants | Risk-vs-cost ladder across state machines, concurrency, financial math and authorization: Design by Contract -> property/model tests -> TLA+ (`statechart` / flow model check) -> Z3/SMT -> Lean/Coq |
+| 5. Runtime | Make production observable, safe and reproducible | Runtime invariants and fail-fast assertions, structured logging/tracing, deterministic simulation, record/replay into regression tests, expiring feature flags and canary rollouts |
+| 6. Feedback Loop | Give agents fast, reliable, low-token feedback | Reproducible builds, per-worktree sandboxes (`local-supabase`), affected-only fast test loops, local-CI parity, concise gate output, no cancelled checks |
+| 7. Agent Judgment | Use AI judgment only where checks cannot reach | Audit `AGENTS.md`, rules, skills and review instructions (`Delete` / `Convert to check` / `Keep as judgment`), drift checks (`check-drift`), evals for success rate, rework and tokens |
 
 ## Quality bars
 
 These add to the policy's Code and Done rules:
 
-- **Readable:** a feature lives in one folder inside its budget (Layout). Files aim for 400 lines and split before the policy's 1,000 at a seam that owns one concept. When a complexity cap fires, simplify in place (a table, a `switch`, a state model); never split only to pass a metric.
-- **Typed:** strict mode, and the count of casts and `as unknown as` only falls.
+- **Readable:** a feature lives in one folder inside its budget (`Layout`). Files aim for 400 lines and split before the policy's 1,000 at a seam that owns one concept. When a complexity cap fires, simplify in place (a table, a `switch`, a state model); never split only to pass a metric.
+- **Typed and encapsulated:** strict mode; parse once at boundaries into typed/branded values; counts of casts and `as unknown as` only fall.
+- **AST codemods over text replace:** multi-file structural refactors and API migrations use AST tools (`ast-grep`, `ts-morph`, `jscodeshift`, `libcst`) instead of regex or textual find-and-replace.
+- **Fail-fast runtime invariants:** critical state, authorization and financial assumptions assert at runtime with structured context rather than silently corrupting data.
 - **Value check:** of every addition, ask whether it fixes the problem at its root or works around it. Remove what fails.
 - **Tested fast:** under 60 s per module, no sleeps. External APIs replay recorded contract fixtures (for example MSW in Vitest); no live accounts in tests.
 - **Small scope:** the unit changes only what its brief names. Delete out-of-scope code; never park it.
@@ -41,14 +59,14 @@ src/
 
 ## Guardrails
 
-- A new prose rule must replace one. A miss seen twice becomes a check, not a sentence. A ratchet starts at today's count and goes to zero. The rule message names the fix.
+- Prefer deterministic checks over prose rules. A new prose rule must replace one. A miss seen twice becomes a check, not a sentence. A ratchet starts at today's count and goes to zero. The rule message names the fix.
 - **Ratchet counts.** One baseline file counts `any`, `@ts-ignore` / `@ts-expect-error`, `eslint-disable` without a `-- <reason>`, files over 1,000 lines, comment lines outside lint directives, and each banned API below. CI compares the PR's counts to the base branch's and fails on a rise, so a count only falls.
 - **Banned APIs.** An API that needs nuance to use well and that agents keep misusing (React `useEffect`, `setTimeout`, `requestAnimationFrame`) is banned in product code by a lint rule, and allowed only inside one foundation wrapper. The message names the replacement. Start a ratchet at today's count, then remove the old uses in a stacked PR, because agents copy what they find.
-- **Flow model check.** A write flow with a model skill (Audit, Write flows) gets a CI check: a PR that changes a covered file changes the model or names it in the body. Lint cannot see a stale check or a wrong event order; a model can.
+- **Flow model check.** A write flow with a model skill (Pillar 4) gets a CI check: a PR that changes a covered file changes the model or names it in the body. Lint cannot see a stale check or a wrong event order; a model can.
 - **No cancelled checks on merge.** A job that concurrency cancels reports as red and hides real red. Every required job ends as success, failure or skipped on a merged PR.
 - Every gate names the bug it prevents. Gate tooling stays under about a quarter of the app's lines.
-- Metric gates report and never block an edit, commit or push, because agents pass a blocking metric by cutting code into fragments. Metric gates are cyclomatic and cognitive complexity, CRAP, mutation score, `max-depth`, `max-lines-per-function`, `max-statements`, `max-params` and `max-nested-callbacks`. The two blocking size rules are the policy's 1,000-line limit, at pre-commit or pre-push, and growth of a feature already over twice its budget (Layout). Turning off a blocking metric gate is its own PR with Kolin's yes.
-- Strict TypeScript and a type-aware linter (oxlint, oxfmt) where the repo uses TS.
+- Metric gates report and never block an edit, commit or push, because agents pass a blocking metric by cutting code into fragments. Metric gates are cyclomatic and cognitive complexity, CRAP, mutation score, `max-depth`, `max-lines-per-function`, `max-statements`, `max-params` and `max-nested-callbacks`. The two blocking size rules are the policy's 1,000-line limit, at pre-commit or pre-push, and growth of a feature already over twice its budget (`Layout`). Turning off a blocking metric gate is its own PR with Kolin's yes.
+- Strict TypeScript and a type-aware linter (oxlint, oxfmt) where the repo uses TS; strict typing and linter (`ruff`, `pyright`/`mypy`, `import-linter`) where it uses Python.
 - Errors in plain TypeScript unless the user asks for an effects library: a `Result` union, tagged error kinds with a fix hint, an exhaustive `switch`, one retry owner, one rate limiter and a timeout per external connection, and outside writes that are safe to retry (an idempotency key or an upsert).
 - Gates run locally: pre-commit (about 10 s), pre-push (a few minutes) and a `verify` command. Where a repo has CI, each CI job's command also runs in the local check, so CI never finds a new failure.
 - A rebuild, port or migration of a live feature starts with `.pstack/parity.md` before any builder runs: one row per behavior a user relies on (`behavior | live file:line | smoke step | status`). Each brief carries its rows, and a cutover waits until every row passes or carries Kolin's approved cut.
@@ -60,7 +78,7 @@ A health pulse or nightly quality pass that finds a production error writes this
 ```
 Repro:
 1. <step>
-Logs: <exact error; timestamp; link>
+Logs / Trace: <exact error; correlation/trace id; timestamp; link>
 Suspected: <file:line>
 Failing test: <path, or none>
 ```
@@ -75,30 +93,27 @@ The global policy owns the PR proof rule. Copy `references/pr-verification.md` i
 
 ## Audit a repo
 
-Read only. Measure, do not guess, and record each row's command and count.
+Read only. Measure, do not guess, and record each row's command and count. Start by running `kolin-skills audit <repo>` (or `--json`) to collect deterministic counts for Outcomes and Pillars 1-7 before reading files. Load `references/pillars.md` for each pillar's audit prompt, evaluation matrix and acceptance criteria.
 
-| Area | Measure |
+| Pillar / Area | Measure |
 |---|---|
-| Outcomes | Measure this first, because it says where the other rows matter. Over the last 30 days on the integration branch (`git log --no-merges --since="30 days ago" --format=%s`): the share of subjects that start with `fix` or `revert`, the count per scope (`fix(<scope>)`), and the three largest bug classes read from the subjects, such as claims and locks, or review follow-ups. Record the repo's own trust script where it has one, the share of merges that a same-file fix followed within 7 days, and the share merged with a real red check. A scope's fix count ranks its gaps and sets its model |
-| Instruction file | One root `AGENTS.md`, under about 1,500 words (`wc -w`, because a line count hides long lines, and one file passed at 209 lines and 5,668 words); a rule a gate enforces lives in that gate's error message, not in the file; the rules for the shape of code (one owner per state, one way per task) come first, before any process text; no `CLAUDE.md` copy; each factual line (path, command, name, behavior) checked against the code: followed, contradicted (`file:line`), or not checkable |
-| Gates | Formatter, type-aware linter, strict type check, dead-code check, tests, and one gate command. Local hooks (pre-commit, pre-push, `verify` evidence) if there is no CI. With CI, each job's command also runs in the local gate; a check only CI runs is a gap (a CI-only `bundle-budget` let a red build reach `staging` twice in one release). So is a required job that merged PRs show as CANCELLED; count them with `gh pr list --state merged --json statusCheckRollup` |
-| Ratchets | A baseline file with target 0 per rule; counts per rule today: `any`, `@ts-ignore` / `@ts-expect-error`, `eslint-disable` without `-- <reason>`, files over 1,000 lines, comment lines outside lint directives, files using each banned API (Guardrails). Missing: CI does not compare those counts to the base branch |
-| Typing | `any`, casts, non-null assertions, untyped JS files |
-| Layout | Feature-first or layer-first (Layout above); per feature, the folders it spans, its file and line count against the budget; files under 40 lines with one importer, except a single library wrapper (Componentized); gate tooling lines as a share of app lines; for each library the repo wraps, the count of files that import it outside the wrapper; `feature-budget --base <a ref 30 days back>`, which names each feature over twice its budget that still grew. Run one feature read and report its trace |
-| Shape | Files over the line limit, long functions, deep nesting, duplicates (jscpd), single-caller helpers, functions with a CRAP score of 10 or more (complexity joined with coverage, `unclebob/crapper`; a flat `switch` or lookup table is exempt; without the tool, mark it missing and propose it). Complexity and CRAP are report-only; a blocking metric gate is itself a gap |
-| Errors | Swallowed errors, try/catch around own code, retries outside one owner |
-| Write flows | Each flow that takes a lock, claim, key or queue, or retries an outside write: its event orders are written down, or a model skill covers its files (`model-*`, `covers` in `runs.json`). Count the flows with neither, and the `fix` subjects in Outcomes that name a claim, lock, key, queue or retry |
-| Tests | A test for each behavior a caller relies on (policy, Done), not one per entry point; tests of a constant, config, prose or file existence, and tests with none of the policy's reasons, to delete; the test-to-code ratio from `pr-body`, reported, never a limit; recorded contract fixtures for external APIs; slow or sleeping tests; surviving mutants in tested code (Stryker for TypeScript), reported, not ratcheted; without the tool, mark it missing and propose it as a report-only `Ran:` line in the PR body on changed files; never a blocking score |
-| Boundaries | Import rules, one home per concept, parked or out-of-scope code |
-| Guardrails | Agent hooks that block gate skips and protected pushes; secrets out of the tree; on GitHub, `delete_branch_on_merge` on (a stacked PR merged into its already-merged base is lost) and the CI jobs required on staging and on the default branch (pending or skipped is not green); third-party GitHub Actions pinned to a full commit SHA (count unpinned `uses:`); flag `pull_request_target` workflows that check out PR head code; CI-installed tool versions, pinned |
-| Approval text | Repo instruction text (`AGENTS.md`, repo skills) that requires an ask before a reversible step on a work branch (commit, push, opening a PR) conflicts with the global policy's Approvals. Flag it with `file:line` and rewrite it to match. |
-| Agent roles | A repo agent that shares a global agent's name (`senior-reviewer`, `poteto-agent`) and pins a lower model than Opus for `senior-reviewer` or Sonnet for `poteto-agent`. Flag it |
-| Review rule | `kolin-skills check-drift <repo>`. Repo text that mandates `interrogate` on every PR, requires `Ran: senior-reviewer` / `No Not run` review receipts, keeps the old 150-line pre-PR rule, or copies a drifted `senior-reviewer`, conflicts with the global policy. Flag it with `file:line` |
-| Verification | A verification skill with a CLI and feature maps; parity against staging or the base; `verifier` runs on UI/feature PRs against `senior-reviewer` and `interrogate` runs from `context-audit --window` (every feature PR should have live proof, and reviews should stay capped at 1 pass + 1 re-check) |
-| PR Verification | Template `.github/PULL_REQUEST_TEMPLATE.md` (or GitHub's other template paths) has `## Visual proof` and `## Verification` with `Ran:` / `Not run: <check>, because <why>`. No template is met if `pr-body` emits that shape. Measure the template with `rg`; count recent `gh pr list --json body` that miss it. CI body-lint (`check-pr-proof.mjs` or equivalent) is the ratchet when they miss; a template without lint is enough when they match |
-| UI (if any) | Raw tables, raw hex colors, screens without 390 and 1440 px checks, tap targets, UI PRs without before and after screenshots in the body |
-| Runtime | One pinned version everywhere |
+| **0. Outcomes** (first) | Measure this first, because it ranks every pillar below. Over the last 30 days on the integration branch (`git log --no-merges --since="30 days ago" --format=%s`): share of `fix`/`revert` subjects, count per scope (`fix(<scope>)`), and the top three bug classes. Record the repo's trust script if present, share of merges followed by a same-file fix within 7 days, and share merged with a real red check |
+| **1. Codebase Shape** | Feature-first vs layer-first (`Layout`); per-feature folder span and file/line counts vs budget (`feature-budget --base <ref 30d back>`); files >1,000 lines, long functions, deep nesting, duplicates (`jscpd`), single-caller helpers, files <40 lines with one importer (except a single library wrapper), CRAP >=10 (report-only; blocking metric gate is a gap); illegal states representable via booleans/nullable bags/unparsed primitives; wrapped libs imported outside `foundation/`; parked/dead code; swallowed errors, try/catch around own code, retries outside one owner; repeated textual migrations that need AST codemods; run one Feature read and report its trace |
+| **2. Static Analysis** | Strict typecheck (`any`, casts, non-null assertions, untyped JS), formatter, type-aware linter, dead-code/unused-export check (`knip` or stack equivalent), circular-dep and import-boundary checks (`dependency-cruiser` / `import-linter`), custom lint/AST rules for recurring conventions; baseline ratchet file with target 0 and CI base-branch diff comparison; banned APIs; CI security & pins (unpinned GitHub Actions `uses:`, `pull_request_target` checking out PR head, `delete_branch_on_merge`, required jobs on staging/default, pinned CI tool versions, one pinned runtime version) |
+| **3. Testing** | Behavior-driven coverage (policy, Done) prioritizing integration and E2E on critical paths; pointless tests to delete (constants, config, prose, file existence); test-to-code ratio from `pr-body` (report-only); recorded contract fixtures (MSW/schema contracts); slow or sleeping tests; gaps where property-based, fuzz, differential (parity) or snapshot testing pays off; report-only mutation testing (Stryker on changed files, never blocking) |
+| **4. Formal Methods** | Inventory critical state machines, concurrency/locks/claims/queues/retries, financial calculations and authorization rules; count flows with neither documented invariants nor a model skill (`model-*`, `statechart`/TLA+, Z3/SMT, Design by Contract) and match against `fix` subjects in Outcomes; verify CI flow-model check where models exist |
+| **5. Runtime** | Critical runtime invariants and fail-fast assertions; structured logging, distributed tracing and correlation IDs; error reproducibility (deterministic simulation with seeded clock/RNG, record/replay from prod failure into regression test); safe rollout controls (expiring feature flags, canary/rollback criteria); `Production error brief` readiness |
+| **6. Feedback Loop** | Wall-clock latency of local pre-commit (~10 s), pre-push, build, test and CI jobs; local-CI command parity (any CI-only check is a gap); required jobs ending `CANCELLED` on merged PRs (`gh pr list --state merged --json statusCheckRollup`); reproducible builds and per-worktree sandboxes (`local-supabase`); affected-only fast test loops; noisy gate/test output wasting agent tokens; `verifier` vs `senior-reviewer`/`interrogate` ratio from `context-audit --window` |
+| **7. Agent Judgment** | Root `AGENTS.md` under ~1,500 words (`wc -w`, no `CLAUDE.md` copy, code-shape rules first, each factual claim verified against code: followed, contradicted `file:line`, or uncheckable); triage every rule in `AGENTS.md`, rules, skills and review instructions into `Delete` / `Convert to check` / `Keep as judgment`; approval text conflicts (asking on reversible work-branch steps); drifted repo agents (`senior-reviewer` < Opus, `poteto-agent` < Sonnet); `kolin-skills check-drift <repo>`; PR verification template & recent PR body compliance; evals tracking agent success rate, rework rate and token usage |
+| **UI (if any)** | Raw tables, raw hex colors, screens without 390 and 1440 px checks, tap targets, UI PRs missing before/after screenshots |
 
-Write `.pstack/gap-report.md`, or the path Kolin names: a score per area (met, partial or missing, with the count), the gaps ranked by risk times reach (data loss, security and money first, then gates, then readability; inside a tier, the scope with the most fixes in Outcomes first), one step per gap with **Done when**, and the decisions Kolin owns in one bundled ask, recommended option first. Stop at the report unless Kolin asked you to close the gaps.
+Write `.pstack/gap-report.md`, or the path Kolin names:
 
-To close gaps, run each one as a pstack playbook (Refactoring, Feature), gates first, and rerun the rows it touched before the next one. Gap PRs merge into a `gaps/<date>` branch, never into the integration branch ahead of feature work, and ship as their own release after Kolin reads each PR's value case. A split cuts at a seam that owns one concept; never split to lower a complexity or CRAP count. A whole-repo program runs pstack's `figure-it-out`.
+1. **Outcomes baseline** (30-day fix/revert share, top bug scopes, rework rate, token/validation latency).
+2. **Pillar scorecard** (met, partial or missing per pillar, with exact command + count).
+3. **Ranked gaps** by risk times reach (data loss, security and money first, then gates/feedback loop, then shape/readability; inside a tier, the scope with the most fixes in Outcomes first).
+4. **Acceptance criteria & phased plan**: each phase names one cohesive slice (one pillar or gap), its objective **Acceptance criteria**, its **Done when** command, and the **decisions Kolin owns** in one bundled ask (recommended option first).
+
+Stop at the report unless Kolin asked you to close the gaps.
+
+To close gaps, run each phase as a pstack playbook (Refactoring, Feature), gates and feedback loop first, and rerun the rows it touched before the next phase. Gap PRs merge into a `gaps/<date>` branch, never into the integration branch ahead of feature work, and ship as their own release after Kolin reads each PR's value case. A split cuts at a seam that owns one concept; never split to lower a complexity or CRAP count. A whole-repo program runs pstack's `figure-it-out`.

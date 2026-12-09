@@ -30,7 +30,7 @@ Count changed lines (`git diff --numstat`, ignoring lockfiles, tests and generat
 3. **Security.** Authorization missing or checked after the write; injection; access widened. Name the attacker input and the gain.
 4. **Bypassed product guard.** A feature flag, permission, role or tenant scope the change bypasses or widens.
 5. **Setup breakage.** A production value in a staging or test path; a renamed env variable; a new manual step.
-6. **Masked errors.** try/catch around our own code, a swallowed error, `any` or a cast that silences a type.
+6. **Masked errors & silent invariants.** try/catch around our own code, a swallowed error, `any` or a cast that silences a type, or a missing runtime invariant/assertion on a critical state, money or auth boundary that lets corrupt state pass silently.
 7. **Unproven behavior.** A changed behavior with no evidence it ran, or a PR-body claim the diff does not support.
 
 ## Pass two: structure (blocks a staging merge)
@@ -41,6 +41,7 @@ Count changed lines (`git diff --numstat`, ignoring lockfiles, tests and generat
 - Report net lines (`+added -removed`) and whether that size is earned.
 - Name one thing to delete, with `file:line`.
 - A state or decision written outside the owner file the blueprint names.
+- Enforceable conventions added as prose rules instead of a deterministic check (type, lint, test, or hook), or fragile textual mass-replacements where a typed refactor or AST codemod belongs.
 
 If a risky change is the stated purpose and its scope is tight, do not report it.
 
