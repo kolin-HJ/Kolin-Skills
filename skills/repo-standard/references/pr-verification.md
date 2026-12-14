@@ -1,7 +1,7 @@
 ## Visual proof
 
-- Before: <screenshot, or delete this section if no UI>
-- After: <screenshot>
+- 390 px: <screenshot>
+- 1440 px: <screenshot>
 - Interaction: <short video, or delete this line if none>
 
 ## Verification

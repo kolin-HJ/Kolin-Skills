@@ -78,8 +78,8 @@ class PrBodyTests(unittest.TestCase):
         body = self.body("Pricing=src/Price.tsx")
         self.assertIn(
             "## Visual proof\n\n"
-            "- Before: <screenshot, or delete this section if no UI>\n"
-            "- After: <screenshot>\n"
+            "- 390 px: <screenshot>\n"
+            "- 1440 px: <screenshot>\n"
             "- Interaction: <short video, or delete this line if none>\n\n"
             "## Check these\n", body)
         self.assertLess(len(body.splitlines()), 30)

@@ -2,10 +2,12 @@ import json
 import os
 import pathlib
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 HOOK = pathlib.Path(__file__).resolve().parent.parent / "hooks/pr-proof.py"
 PROOF = "## Verification\n- Ran: `pnpm check` ok\n"
@@ -253,6 +255,8 @@ class PrProofTests(unittest.TestCase):
         result = self.run_hook()
         self.assert_trusted(result)
         self.assertIn("HEAD", result.stdout)
+        self.open_pr("", headRefOid="0" * 40)
+        self.assert_drafted(self.run_hook(), "## Verification")
 
     def test_a_ui_change_requires_visual_proof_or_an_explicit_not_run_reason(self):
         self.record("Bash", {"command": "pnpm check"})
@@ -269,9 +273,36 @@ class PrProofTests(unittest.TestCase):
         self.open_pr("## Visual proof\n- Before: <screenshot>\n\n" + PROOF)
         self.assert_drafted(self.run_hook(), "Visual proof")
         self.calls.unlink()
-        self.open_pr("## Visual Proof\n- Before: ![before](https://example.com/before.png)\n- After: ![after](https://example.com/after.png)\n\n" + PROOF)
-        self.assert_trusted(self.run_hook())
+        for example in ("https://example.com", "only.png", "390 px: missing.png\n1440 px: missing.png"):
+            self.open_pr("## Visual proof\n" + example + "\n" + PROOF)
+            self.assert_drafted(self.run_hook(), "Visual proof")
+            self.calls.unlink()
+        self.open_pr("## Visual Proof\n- 390 px: https://github.com/user-attachments/assets/11111111-1111-1111-1111-111111111111\n- 1440 px: https://github.com/user-attachments/assets/22222222-2222-2222-2222-222222222222\n" + PROOF)
+        result = self.run_hook()
+        self.assert_trusted(result)
+        self.assertIn("remote", result.stdout)
         self.open_pr(PROOF + "- Not run: visual proof, because only a prop type changed\n")
+        self.assert_trusted(self.run_hook())
+
+    def test_local_visual_proof_uses_the_pr_commit_and_both_png_widths(self):
+        def chunk(tag, data):
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+        self.change("src/Card.tsx", "export function Card() { return null; }\n")
+        body = "## Visual proof\n390 px: phone.png\n1440 px: wide.png\n" + PROOF
+        for name, width in (("phone.png", 390), ("wide.png", 1440)):
+            header = struct.pack(">IIBBBBB", width, 1, 8, 0, 0, 0, 0)
+            pixels = zlib.compress(bytes(width + 1))
+            (self.repo / name).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b""))
+        self.open_pr(body)
+        self.assert_drafted(self.run_hook(), "Visual proof")
+        self.calls.unlink()
+        git(self.repo, "add", "phone.png", "wide.png")
+        git(self.repo, "commit", "-qm", "screenshots")
+        self.open_pr("## Visual proof\n390 px: wide.png\n1440 px: phone.png\n" + PROOF)
+        self.assert_drafted(self.run_hook(), "Visual proof")
+        self.calls.unlink()
+        self.open_pr(body)
         self.assert_trusted(self.run_hook())
 
     def test_mcp_pull_request_create_and_update_are_checked_too(self):
@@ -280,7 +311,7 @@ class PrProofTests(unittest.TestCase):
         self.open_pr(PROOF)
         env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", "PR_JSON": str(self.pr_json), "GH_CALLS": str(self.calls)}
         create_payload = {"cwd": str(self.repo), "transcript_path": str(self.transcript),
-                          "tool_name": "mcp__t3-code__pull_request_create",
+                          "tool_name": "mcp__t3_code__pull_request_create",
                           "tool_input": {"title": "ui", "body": PROOF}, "tool_response": {"url": URL}}
         drafted = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(create_payload), text=True,
                                  capture_output=True, timeout=120, env=env)
@@ -291,7 +322,7 @@ class PrProofTests(unittest.TestCase):
                                  capture_output=True, timeout=120, env=env)
         self.assert_trusted(skipped)
         label_update = {"cwd": str(self.repo), "transcript_path": str(self.transcript),
-                        "tool_name": "mcp__t3-code__pull_request_update",
+                        "tool_name": "mcp__t3_code__pull_request_update",
                         "tool_input": {"number": 7, "addLabels": ["ui"]}, "tool_response": {"url": URL}}
         self.assert_trusted(subprocess.run([sys.executable, str(HOOK)], input=json.dumps(label_update), text=True,
                                            capture_output=True, timeout=120, env=env))

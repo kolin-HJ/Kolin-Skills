@@ -6,6 +6,18 @@ import { isReleasePr, proofProblems } from "./check-pr-proof.mjs";
 const APP_FILE = ["apps/web/src/lib/demand-plan-grid.ts"];
 const SCRIPT_FILE = ["scripts/trust-curve.mjs"];
 
+test("hidden examples and unfinished templates cannot prove a run", () => {
+  for (const line of ["- Ran: `<command>` <result>", "<!--\n- Ran: `test` passed\n-->", "- Ran: `test`",
+                      "- Ran: `npm test`, <result in a few words>", "- Ran: pnpm test"]) {
+    assert.ok(proofProblems({ body: "## Verification\n" + line, changedFiles: SCRIPT_FILE }).length);
+  }
+});
+
+test("omitting a video does not waive the viewport checks", () => {
+  const body = "## Verification\n- Ran: `test` passed\n- Not run: video, because only screenshots were taken";
+  assert.match(proofProblems({ body, changedFiles: ["src/Card.tsx"] })[0], /Visual proof/);
+});
+
 test("an app change with a verify run passes", () => {
   const body = [
     "## Why",
@@ -47,7 +59,12 @@ test("prose with no Ran line and a Not run line with no reason both fail", () =>
   ]);
 });
 
-test("a script-only change needs a Ran line but no verify run", () => {
+test("a script-only change accepts an explicit reason the check did not run", () => {
+  const body = "## Verification\n- Not run: browser, because there is no UI\n";
+  assert.deepEqual(proofProblems({ body, changedFiles: SCRIPT_FILE }), []);
+});
+
+test("a script-only change can report a Ran line without a verify run", () => {
   const body = [
     "## Verification",
     "- Ran: `node scripts/trust-curve.mjs --days 30` 41 PRs listed",

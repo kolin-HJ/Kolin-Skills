@@ -433,7 +433,7 @@ class MergeChecksGuardTests(unittest.TestCase):
             out = root / "checks.json"
             base_env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                         "GH_CALLS": str(calls), "GH_CHECKS_OUT": str(out)}
-            payload = {"tool_name": "mcp__t3-code__pull_request_merge", "tool_input": {"number": 42, "repository": "acme/app"}, "cwd": directory}
+            payload = {"tool_name": "mcp__t3_code__pull_request_merge", "tool_input": {"number": 42, "repository": "acme/app"}, "cwd": directory}
             out.write_text('[{"name":"ci","bucket":"fail"}]\n')
             blocked = subprocess.run([sys.executable, str(BASH_GUARD)], input=json.dumps(payload), text=True,
                                      capture_output=True, cwd=directory, timeout=10, env={**base_env, "GH_CHECKS_EXIT": "1"})

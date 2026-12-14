@@ -53,7 +53,7 @@ WRITERS = {"cp", "mv", "rm", "ln", "tee", "chmod", "install", "truncate", "touch
 DANGEROUS_PUSH_LONG = ("--force", "--delete", "--mirror", "--prune")
 DANGEROUS_PUSH_PREFIX = ("--for", "--de", "--m", "--pru")
 FORBIDDEN_PUSH_MSG = "force-push, delete and mirror pushes are forbidden. Push a new commit to a work branch instead."
-MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
+MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp__t3_code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
 ATLAS_REPO = "kolin-hj/hj-atlas"
 ATLAS_MERGE_SKIP = re.compile(r"(?:^|\s)--(?:auto|admin)(?:\s|=|$)")
 

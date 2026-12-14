@@ -2,6 +2,8 @@ import fcntl
 import json
 import os
 import pathlib
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -309,10 +311,22 @@ class ApplyTests(unittest.TestCase):
                 guarded = [entry["matcher"] for entry in entries if "block-env-reads.py" in json.dumps(entry)]
                 self.assertTrue(guarded and "Bash" in guarded[0], guarded)
                 bash_guarded = [entry["matcher"] for entry in entries if "bash-guard.py" in json.dumps(entry)]
-                expected_bash = ["Bash|mcp__t3-code__pull_request_merge"] if name == "claude" else ["Bash"]
+                expected_bash = ["Bash|mcp__t3[-_]code__pull_request_merge"]
                 self.assertEqual(bash_guarded, expected_bash)
         claude_guarded = next(entry["matcher"] for entry in claude if "block-env-reads.py" in json.dumps(entry))
         self.assertEqual(set(claude_guarded.split("|")), {"Bash", "Read", "Grep"})
+
+    def test_rendered_pr_routes_reach_each_guard_once(self):
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        for harness in (".claude/settings.json", ".codex/hooks.json"):
+            hooks = json.loads((self.home / harness).read_text())["hooks"]
+            for server in ("t3-code", "t3_code"):
+                for verb, expected in (("merge", ["git_guard.py", "bash-guard.py"]), ("create", ["pr-proof.py"]), ("update", ["pr-proof.py"]), ("read", [])):
+                    tool = f"mcp__{server}__pull_request_{verb}"
+                    event = "PreToolUse" if verb == "merge" else "PostToolUse"
+                    actual = [pathlib.Path(part).name for group in hooks[event] if re.search(group["matcher"], tool)
+                              for hook in group["hooks"] for part in shlex.split(hook["command"]) if part.endswith(".py")]
+                    self.assertCountEqual(actual, expected, (harness, tool))
 
     def write_skill(self, directory):
         directory.mkdir(parents=True)
