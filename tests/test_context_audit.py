@@ -32,6 +32,30 @@ class ContextAuditTests(unittest.TestCase):
         env = {**os.environ, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.home / config), **extra}
         return subprocess.run([sys.executable, str(CLI), *args], env=env, text=True, capture_output=True, timeout=60)
 
+    def test_codex_counts_unique_responses_in_utc_across_homes_and_forks(self):
+        def event(kind, **payload):
+            return {"type": kind, "timestamp": "2026-12-12T23:55:00Z", "payload": payload}
+
+        main = event("session_meta", id="p")
+        child = event("session_meta", id="c", parent_thread_id="p", agent_role="senior-reviewer")
+        parent_call = event("token_usage_record", response_id="a", thread_id="p", turn_id="t", model="astra",
+                            usage={"input_tokens": 100, "cached_input_tokens": 65, "output_tokens": 10})
+        child_call = event("token_usage_record", response_id="b", thread_id="c", turn_id="u", model="astra",
+                           usage={"input_tokens": 30, "cached_input_tokens": 15, "output_tokens": 12, "reasoning_output_tokens": 5})
+        failed = event("event_msg", type="item_completed", thread_id="c", item={"type": "CommandExecution", "id": "cmd", "exit_code": 1, "command": "private"})
+        transcript(self.home / ".codex/sessions/p.jsonl", main, event("turn_context", turn_id="t", effort="high"), parent_call)
+        transcript(self.home / ".codex_personal/archived_sessions/c.jsonl", child, main, parent_call,
+                   event("turn_context", turn_id="u", effort="medium"), child_call, failed, failed,
+                   {**parent_call, "timestamp": "2026-12-13T00:01:00Z", "payload": {**parent_call["payload"], "response_id": "late"}})
+        result = self.run_cli("--codex", "2026-12-12", "2026-12-12")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("2 responses, 1 parent, 1 child", result.stdout)
+        self.assertIn("130 input (80 cached), 22 output (5 reasoning)", result.stdout)
+        self.assertIn("senior-reviewer  astra  medium", result.stdout)
+        self.assertIn("parent  astra  high", result.stdout)
+        self.assertIn("1 of 1 recorded commands exited nonzero", result.stdout)
+        self.assertNotIn("private", result.stdout)
+
     def session_with_listing(self, idle_description):
         listing = ("The following skills are available for use with the Skill tool:\n\n"
                    f"- used-skill: {'u' * 300}\n- idle-skill: {idle_description}\n- read-skill: {'r' * 300}\n")

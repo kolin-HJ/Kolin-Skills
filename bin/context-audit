@@ -12,6 +12,8 @@ import sys
 import time
 import typing
 
+from kolin_skills.helpers import CODEX_HOMES
+
 HOME = pathlib.Path.home()
 ACTIVE = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR", HOME / ".claude"))
 STATE = HOME / ".kolin-skills"
@@ -559,6 +561,67 @@ def print_spend_split(sessions):
     print(f"\nReview against proof: senior-reviewer runs {roles['senior-reviewer']}, verifier runs {roles['verifier']}{extra}")
 
 
+def codex_records(start, end):
+    utc = datetime.timezone.utc
+    for home in CODEX_HOMES:
+        for folder in ("sessions", "archived_sessions"):
+            for path in sorted((HOME / home / folder).rglob("*.jsonl")):
+                for record in records(path):
+                    kind = record.get("type")
+                    if kind not in ("session_meta", "turn_context", "token_usage_record", "event_msg"):
+                        continue
+                    payload = record.get("payload") or {}
+                    if kind == "event_msg" and payload.get("type") != "item_completed":
+                        continue
+                    if kind not in ("session_meta", "turn_context"):
+                        stamp = record.get("timestamp")
+                        if not stamp or not start <= datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(utc).date() <= end:
+                            continue
+                    yield kind, payload
+
+
+def codex_usage(counts):
+    return (f"{counts['responses']:,} responses, {counts['input_tokens']:,} input ({counts['cached_input_tokens']:,} cached), "
+            f"{counts['output_tokens']:,} output ({counts['reasoning_output_tokens']:,} reasoning)")
+
+
+def print_codex(start, end):
+    parents, roles, efforts, commands = {}, {}, {}, {}
+    seen = set()
+    groups = collections.defaultdict(collections.Counter)
+    for kind, event in codex_records(start, end):
+        if kind == "session_meta":
+            parent = event.get("parent_thread_id")
+            parents[event["id"]] = parent
+            roles[event["id"]] = event.get("agent_role") or ("child" if parent else "parent")
+        elif kind == "turn_context":
+            efforts[event.get("turn_id")] = event.get("effort") or "unknown"
+        elif kind == "event_msg":
+            item = event.get("item") or {}
+            if item.get("type") == "CommandExecution" and item.get("id") and isinstance(item.get("exit_code"), int):
+                commands[event.get("thread_id"), item["id"]] = item["exit_code"]
+        else:
+            response = event.get("response_id")
+            if not response or response in seen or not event.get("usage"):
+                continue
+            seen.add(response)
+            key = (event["thread_id"], event.get("model") or "unknown", efforts.get(event.get("turn_id"), "unknown"))
+            groups[key]["responses"] += 1
+            groups[key].update({k: v for k, v in event["usage"].items() if isinstance(v, int)})
+    threads = {key[0] for key in groups}
+    children = sum(bool(parents.get(t)) for t in threads)
+    roots = sum(t in parents and not parents[t] for t in threads)
+    print(f"Codex {start} through {end} UTC by response: {len(seen):,} responses, {roots} parent, {children} child, {len(threads) - roots - children} unknown.")
+    print(codex_usage(sum(groups.values(), collections.Counter())))
+    print(f"{sum(code != 0 for code in commands.values()):,} of {len(commands):,} recorded commands exited nonzero.")
+    print("Only per-response usage records count. Cached and reasoning tokens are subsets. No billing estimate.")
+    rows = collections.defaultdict(collections.Counter)
+    for (thread, model, effort), counts in groups.items():
+        rows[roles.get(thread, "unknown"), model, effort].update(counts)
+    for key, counts in sorted(rows.items(), key=lambda pair: -pair[1]["responses"]):
+        print("  ".join(key), codex_usage(counts))
+
+
 def calendar_date(value):
     try:
         return datetime.date.fromisoformat(value)
@@ -645,9 +708,14 @@ def main():
                       help=f"report token use, hook blocks and failing tools across transcripts of the last DAYS days (default {SESSION_DAYS})")
     mode.add_argument("--pr", metavar="OWNER/REPO#N", help="report the sessions that mention this PR, the PRs its body references, or their branches, with GitHub merge flags")
     mode.add_argument("--window", nargs=2, type=calendar_date, metavar=("START", "END"), help="report sessions by inclusive UTC start dates")
+    mode.add_argument("--codex", nargs=2, type=calendar_date, metavar=("START", "END"), help="report Codex usage by inclusive UTC response dates across both homes")
     parser.add_argument("--top", type=int, default=10, help="with --window, number of top sessions (default 10)")
     parser.add_argument("--days", type=int, default=PR_DAYS, help=f"with --pr, how far back to read transcripts (default {PR_DAYS})")
     args = parser.parse_args()
+    if args.codex:
+        if args.codex[0] > args.codex[1]:
+            parser.error("--codex needs ordered dates")
+        return print_codex(*args.codex)
     if args.window:
         if args.window[0] > args.window[1] or args.top < 1:
             parser.error("--window needs ordered dates and --top must be positive")
