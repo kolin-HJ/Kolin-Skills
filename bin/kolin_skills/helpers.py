@@ -56,6 +56,7 @@ OTHER_INSTALLERS = {
     "herdr": ["herdr-agent-state.sh"],
 }
 DROPPED_SKILLS = {
+    "find-skills",
     "break-ui", "full-stop", "emil-design-eng", "loop-refactor-to-pstack", "mobile-native",
     "modernize", "firecrawl", "firecrawl-crawl", "firecrawl-map", "firecrawl-scrape",
     "firecrawl-search", "improve", "ponytail", "ponytail-audit",
