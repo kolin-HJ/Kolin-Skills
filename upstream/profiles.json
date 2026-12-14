@@ -1,4 +1,7 @@
 {
+  "discovery": {
+    "vercel-labs/skills": ["find-skills"]
+  },
   "media": {
     "benjitaylor/skills": [
       "stageshow"

@@ -177,7 +177,7 @@ Git pins live in `upstream/vendor.json` and CLIs in `upstream/tools.json`. The `
 |---|---|---|
 | [pstack](https://github.com/cursor/plugins) | Auto: `architect`, `how`, `statechart`. The rest stay in the vendor tree and are read by path | Auto skills start on match. Others: `~/.agents/vendor/cursor-plugins/pstack/skills/<name>/SKILL.md` |
 | cursor-team-kit | Auto: `thermo-nuclear-code-quality-review`. `deslop`, `control-ui` and `control-cli` stay in the vendor tree | Auto skills start on match. Others are read by path |
-| `npx skills` | `find-skills` | ⌨️ |
+| Discovery profile (`kolin-skills upstream --profile discovery`) | `find-skills` | Optional |
 | `npx skills` | `agent-browser` | ⌨️ To drive or check a web app. `upstream` also installs its CLI |
 | `npx skills` | `agent-desktop` | ⌨️ To drive or check a native desktop app. `upstream` also installs its CLI. On macOS, grant Accessibility once with `agent-desktop permissions --guide` |
 | media profile (`kolin-skills upstream --profile media`) | `stageshow`, `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `slideshow`, `reverse-any-video`, `style-sampling` | Optional. Default `upstream` does not install them |
