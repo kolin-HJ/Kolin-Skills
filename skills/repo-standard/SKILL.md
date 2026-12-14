@@ -12,7 +12,7 @@ Replace probabilistic AI decisions with deterministic engineering constraints wh
 
 A codebase agents can manage without supervision, written so a person can read it. Make the correct approach the easiest one: pick the option an agent with little context gets right on the first try. Readable code breaks ties, because Kolin reviews by reading code. A reader opens one folder and understands one feature top to bottom, and every feature has the same shape. Gates guard this bar; they never replace it. When speed and long-term quality conflict, choose quality and say what it costs.
 
-Every hardening pass follows three steps: **1. Audit and measure -> 2. Define acceptance criteria -> 3. Implement in phases** (one pillar or gap per PR, ranked by risk times reach).
+Rank gaps by demonstrated failure, impact and reach. An absent tool alone justifies no work. Treat same-file fixes as leads and inspect the actual changes before claiming rework. Propose the smallest check that catches a real failure.
 
 ## The 7 pillars
 

@@ -95,11 +95,10 @@ Keep the clone where it is, because the home folders link into it. `check --quic
 
 Ask for the outcome in plain words, such as "fix the redirect bug on login". The agent picks the right skill and does the work.
 
-1. The main agent plans and builds in the same session.
-2. For a large task with independent parts, it can start builder subagents.
-3. It proves the change on the real thing: it runs the gate, the tests and the app.
-4. It opens a PR with a `## Verification` section that lists what it ran.
-5. I read the PR and merge it.
+1. The parent handles the task through proof. It can split independent work across builders.
+2. Verify the real behavior and run the required gates. Reuse current results when inputs have not changed.
+3. Open a PR with the tested commit, evidence and remaining gaps. For unattended follow-through say **full send** once. The agent handles in-scope fixes and watches checks until ready or blocked.
+4. I review and merge. See [examples of short handoffs](docs/workflows.md#handoff-examples).
 
 Proof on the real running app comes first. A build over about 10 files, or one that adds a lifecycle, shows a blueprint first; `structure-review` reads it and the first slice, and the slice waits for a yes before builders copy. Spawn `senior-reviewer` on a PR over about 300 changed lines and on each release as a structural diff. A structure finding blocks a staging merge. `interrogate` stays high-risk-only (auth, money, data deletion) or when I ask.
 
@@ -164,7 +163,7 @@ A skill starts in one of three ways:
 
 **Subagents** (in `agents/`). The main agent starts these. You do not call them.
 
-| Agent | Model | Used for |
+| Agent | Claude model (Codex inherits its model) | Used for |
 |---|---|---|
 | `poteto-agent` | Sonnet | Building a large, independent piece of code in parallel with other work |
 | `senior-reviewer` | Opus | Diff review on a PR over about 300 changed lines and on each release as a structural diff; also one design or judgment call |

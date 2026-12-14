@@ -7,7 +7,7 @@ description: Kolin's UI and UX quality bar. Use whenever building, editing or re
 
 Applies to every repo with a UI.
 
-- Desktop and phone both look clean and professional. Prove changes with screenshots at 390 px and 1440 px, zero horizontal scroll, and tap targets of at least 44 x 44 px.
+- Drive the changed task at 390 px and 1440 px. Check the result after reload, keyboard focus, zero horizontal scroll and 44 × 44 px tap targets. Inspect both screenshots. Label them `390 px:` and `1440 px:` in PR Visual proof. For timing bugs, replay a short recording when supported. Report any device or action left untested.
 - A screen's primary action (checkout, add to bag, save, submit) stays visible and reachable on a short phone, with the keyboard open, with browser toolbars shown and inside safe areas, and every modal or slide-out panel keeps a reachable close button. A change to a sticky bar or checkout needs a real iPhone Safari check.
 - A data table never shrinks onto a phone: below 768 px it renders designed cards from the same row type and column definitions. Charts get a simple form on phones.
 - Colors come from design tokens only—never raw hex or rgb values in components. Theme every third-party library to the tokens behind one wrapper.
