@@ -65,24 +65,17 @@ A first impression is a lead. Before a fix goes in the report:
 
 ## Report
 
-First line: `Structure review of <scope> at <sha>: <Sound / Fix first / Redesign>`.
+Lead with scope, SHA, verdict and the highest-impact decision. Reuse existing counts for the same diff. Prefer the repo's own budget and boundary checks.
 
 - `Fix first`: a fix on rung 1 or 2 stands with proof.
 - `Redesign`: the shape is wrong enough that a new blueprint costs less than the fixes one by one. Say what the blueprint must decide.
-- `Sound`: no fix on rung 1 or 2 stands. Give the Scores, then any rung 3 or 4 fix, or "No findings".
+- `Sound`: no fix on rung 1 or 2 stands. Give any rung 3 or 4 fix, or "No findings".
 
-Then, in this order:
-
-1. **Scores**, 1 to 10 with one line each: size against need, state model, module direction, duplication, time to answer the main question. They make two reviews of one area comparable.
-2. **Fixes**, ranked by the lines and concepts they remove. Give the eight biggest in full, then the rest as one line each under **Smaller**. Each fix sits above the problems it solves, which is the decision-log shape `hydrojug-untangle` starts from:
+List all blockers first, then the most valuable deletions. Give scores only on request or when comparing rounds. Put each fix above the problems it solves so `hydrojug-untangle` can reuse the review.
 
 ```md
 - <rung>: the fix in one sentence, with the simpler shape named. Removes about N lines (guess). Behavior held by <test or run>.
   - `path:line` the problem, with its count
 ```
 
-3. **Cause** of each fix: `no blueprint`, `scope too big`, `review missed it` or `a check could catch it`. Name the check for the last kind.
-4. **Done well**: up to three things worth copying.
-5. **Leftovers**, then **Not read**: files in scope you did not open.
-
-No renames, no style notes, no praise beyond Done well.
+Name a check that would prevent a repeat when possible. List unread scope and leftovers. Skip empty sections, renames and style notes.

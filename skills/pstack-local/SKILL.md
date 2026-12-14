@@ -1,19 +1,20 @@
 ---
 name: pstack-local
-description: Map pstack Cursor tool names to Claude Code, Codex, Cursor, Grok Bot and Antigravity. Use when a pstack skill names a Cursor tool.
+description: Adapt pstack tools to the current harness. Use when a pstack skill names a Cursor tool.
 ---
 
-# pstack tools on this machine
+# Local pstack
 
-Vendor: `~/.agents/vendor/cursor-plugins/`. Auto: architect, how, statechart, thermo-nuclear-code-quality-review. Other pstack/team-kit skills: read in that tree (`pstack/skills/<name>/SKILL.md` or `cursor-team-kit/skills/<name>/SKILL.md`). `structure-review` is the blueprint/slice structure read.
+Read only the relevant skill under `~/.agents/vendor/cursor-plugins/{pstack,cursor-team-kit}/skills/<name>/SKILL.md`. Use `how` for walkthroughs and `structure-review` for blueprints and first slices.
 
 | pstack | Here |
 |---|---|
-| `Task` `generalPurpose` | Claude `Agent` (`general-purpose`). Codex spawned agent. Antigravity `invoke_subagent`. |
-| `poteto-agent` | `poteto-agent` |
-| readonly / Opus judgment | `senior-reviewer` |
-| `AskQuestion` | harness user-input tool |
-| todolist | harness todo list |
-| Browser / UI proof | `agent-browser`, `agent-desktop`, `control-ui`, `control-cli` |
-| Origin | `gh` |
-| `.cursor/skills/` output | `.agents/skills/<name>/SKILL.md` |
+| Task | Claude Agent, Codex spawn_agent, Antigravity invoke_subagent |
+| Independent build | poteto-agent |
+| Independent review | senior-reviewer with fresh context |
+| AskQuestion / todolist | Harness question / task list |
+| UI proof | Repo verify tool, then supported browser or desktop tools |
+| Origin | T3 pull_request_* and watch_pull_request when present, otherwise gh |
+| Skill output | Repo .agents/skills/<name>/SKILL.md |
+
+Resume from the last proven step. Recheck moving inputs. Never repeat a completed playbook just to answer a status question.
