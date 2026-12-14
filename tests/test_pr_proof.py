@@ -146,6 +146,13 @@ class PrProofTests(unittest.TestCase):
         self.assert_trusted(self.run_hook("gh pr ready 12 --repo other/app 2>&1"))
         self.assertIn("pr view 12 --repo other/app", self.gh_calls())
 
+    def test_failed_result_and_stylesheet_only_diff_go_back_to_draft(self):
+        self.change("price.css", ".price { display: grid }")
+        self.open_pr(PROOF)
+        self.assert_drafted(self.run_hook(), "Visual proof")
+        self.open_pr("## Verification\n- Ran: npm test failed\n")
+        self.assert_drafted(self.run_hook(), "failed check")
+
     def test_plain_ran_and_not_run_lines_count_as_proof(self):
         self.change("a.txt", "next\n")
         self.record("Bash", {"command": "pnpm check"})

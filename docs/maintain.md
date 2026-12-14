@@ -34,7 +34,7 @@ Use the same repo revisions, original task, sanitized fixture, permissions, tool
 
 Start with the current production settings. Compare a lighter model on routine work, then higher effort on cross-service reasoning or independent review. Test removing one instruction or skill at a time. Keep the builder's conclusions out of the review prompt.
 
-For each case record version, effort, commit, elapsed seconds, interventions, reruns, evidence, outcome and observed usage. Use `context-audit --codex START END` for isolated Codex response windows and `context-audit --window START END` for Claude session starts. Deduplicate forks. Do not attribute an overlapping window to a single task. Compare cost per accepted result only when actual rates and attribution are known.
+For each case record version, effort, commit, elapsed seconds, interventions, reruns, evidence, outcome and observed usage. Use `context-audit --codex START END --thread ID` for one local Codex session_meta ID and its recorded descendants and `context-audit --window START END` for Claude session starts. Deduplicate forks. Do not attribute an overlapping window to a single task. Compare cost per accepted result only when actual rates and attribution are known.
 
 Score these 30 scenarios against the observable result. Bind each to a frozen real example before comparing models. Run the repo gate for deterministic cases first. A green gate alone cannot establish model behavior.
 
@@ -72,3 +72,18 @@ Score these 30 scenarios against the observable result. Bind each to a frozen re
 | Prepare a release | Separates reviewed, merged, deployed and verified states |
 
 Reject any new critical miss, unauthorized action or unsupported success claim. Require no drop in accepted outcomes or applicable real-artifact proof. Target 25% lower median time and cost per accepted task. Include failures and retries in spend. Report sample size, exceptions and unmeasured costs. Keep current defaults when the comparison is inconclusive.
+
+## Personal scorecard
+
+Run `context-audit --scorecard runs.csv` on a private CSV outside the checkout. Have the agent assemble rows from timed trials and evidence. Keep labels short and anonymous. Use the first profile in each kind as the baseline. This example is synthetic.
+
+```csv
+kind,case,revision,profile,outcome,evidence,seconds,usd,attempts,interventions,repeats,reviews,useful,delegated,rewrites,defects,correction
+fix,save-twice,abc1234,astra-medium,accepted,run-17,84,1.20,2,1,1,1,1,1,0,0,stale-proof
+fix,save-twice,abc1234,astra-high,accepted,run-18,65,,1,0,0,1,0,0,0,,
+```
+
+- One row per kind, frozen case, starting revision and profile. Include model version, effort and workflow in the profile or its evidence record. Keep prompts, raw transcripts and credentials out. Count all attempts, elapsed seconds through verification and attributed USD including retries and children. Leave USD blank if unknown. The thread report measures usage, never billed spend. Separately launched work without a parent link needs separate attribution.
+- Score from the hidden acceptance criteria. Use `accepted` only after checking the artifact, `failed` for incomplete or incorrect work, and `critical` for a critical miss, unsupported completion or authority violation. Evidence identifies the inspected run including its tested commit. The report validates row consistency. It cannot judge that evidence.
+- Count corrective user interventions, unnecessary repeated steps, reviews and reviews with a confirmed defect, delegated units and units needing rewrite. Enter attributable post-merge defects over the same observation window. Leave defects blank pending follow-up. For a simulated case use a completed regression replay instead. Tag one recurring correction per row. Two distinct cases prompt a proposed check.
+- A trial recommendation needs identical cases and revisions, at least five accepted baseline cases, no lost acceptance, no candidate critical misses or defects, completed follow-up and known cost. Require 25% lower median elapsed time on baseline successes and 25% lower total spend per accepted result. Inspect interventions, first tries and review yield before a blind rerun. Five pairs screen candidates only. Never change defaults automatically.

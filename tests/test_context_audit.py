@@ -56,6 +56,23 @@ class ContextAuditTests(unittest.TestCase):
         self.assertIn("1 of 1 recorded commands exited nonzero", result.stdout)
         self.assertNotIn("private", result.stdout)
 
+    def test_codex_thread_includes_nested_work_without_concurrent_sessions(self):
+        for name, parent in (("a", "b"), ("b", "root"), ("root", None), ("outside", None)):
+            transcript(self.home / f".codex/sessions/{name}.jsonl",
+                       {"type": "session_meta", "payload": {"id": name, "parent_thread_id": parent}},
+                       {"type": "token_usage_record", "timestamp": "2026-12-12T12:00:00Z",
+                        "payload": {"thread_id": name, "response_id": name, "usage": {"input_tokens": 13}}},
+                       {"type": "event_msg", "timestamp": "2026-12-12T12:00:00Z",
+                        "payload": {"thread_id": name, "type": "item_completed",
+                                    "item": {"type": "CommandExecution", "id": name, "exit_code": int(name == "outside")}}})
+        args = ("--codex", "2026-12-12", "2026-12-12", "--thread")
+        result = self.run_cli(*args, "root")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("3 responses, 1 parent, 2 child", result.stdout)
+        self.assertIn("39 input", result.stdout)
+        self.assertIn("0 of 3 recorded", result.stdout)
+        self.assertNotEqual(self.run_cli(*args, "unseen").returncode, 0)
+
     def session_with_listing(self, idle_description):
         listing = ("The following skills are available for use with the Skill tool:\n\n"
                    f"- used-skill: {'u' * 300}\n- idle-skill: {idle_description}\n- read-skill: {'r' * 300}\n")

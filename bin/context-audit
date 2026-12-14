@@ -585,7 +585,22 @@ def codex_usage(counts):
             f"{counts['output_tokens']:,} output ({counts['reasoning_output_tokens']:,} reasoning)")
 
 
-def print_codex(start, end):
+def thread_family(root, parents):
+    if root not in parents:
+        raise SystemExit("context-audit: unknown Codex thread, use a local session_meta id")
+    children = collections.defaultdict(set)
+    for thread, parent in parents.items():
+        children[parent].add(thread)
+    family = set()
+    todo = [root]
+    while todo:
+        thread = todo.pop()
+        family.add(thread)
+        todo.extend(children[thread] - family)
+    return family
+
+
+def print_codex(start, end, root):
     parents, roles, efforts, commands = {}, {}, {}, {}
     seen = set()
     groups = collections.defaultdict(collections.Counter)
@@ -608,11 +623,17 @@ def print_codex(start, end):
             key = (event["thread_id"], event.get("model") or "unknown", efforts.get(event.get("turn_id"), "unknown"))
             groups[key]["responses"] += 1
             groups[key].update({k: v for k, v in event["usage"].items() if isinstance(v, int)})
+    if root is not None:
+        family = thread_family(root, parents)
+        groups = {key: value for key, value in groups.items() if key[0] in family}
+        commands = {key: value for key, value in commands.items() if key[0] in family}
+        print("Selected Codex thread and recorded descendants only.")
+    total = sum(groups.values(), collections.Counter())
     threads = {key[0] for key in groups}
     children = sum(bool(parents.get(t)) for t in threads)
     roots = sum(t in parents and not parents[t] for t in threads)
-    print(f"Codex {start} through {end} UTC by response: {len(seen):,} responses, {roots} parent, {children} child, {len(threads) - roots - children} unknown.")
-    print(codex_usage(sum(groups.values(), collections.Counter())))
+    print(f"Codex {start} through {end} UTC by response: {total['responses']:,} responses, {roots} parent, {children} child, {len(threads) - roots - children} unknown.")
+    print(codex_usage(total))
     print(f"{sum(code != 0 for code in commands.values()):,} of {len(commands):,} recorded commands exited nonzero.")
     print("Only per-response usage records count. Cached and reasoning tokens are subsets. No billing estimate.")
     rows = collections.defaultdict(collections.Counter)
@@ -708,14 +729,21 @@ def main():
                       help=f"report token use, hook blocks and failing tools across transcripts of the last DAYS days (default {SESSION_DAYS})")
     mode.add_argument("--pr", metavar="OWNER/REPO#N", help="report the sessions that mention this PR, the PRs its body references, or their branches, with GitHub merge flags")
     mode.add_argument("--window", nargs=2, type=calendar_date, metavar=("START", "END"), help="report sessions by inclusive UTC start dates")
+    mode.add_argument("--scorecard", type=pathlib.Path, metavar="CSV", help="compare measured task outcomes by profile and task kind")
     mode.add_argument("--codex", nargs=2, type=calendar_date, metavar=("START", "END"), help="report Codex usage by inclusive UTC response dates across both homes")
+    parser.add_argument("--thread", help="with --codex, restrict to one local Codex thread and its descendants")
     parser.add_argument("--top", type=int, default=10, help="with --window, number of top sessions (default 10)")
     parser.add_argument("--days", type=int, default=PR_DAYS, help=f"with --pr, how far back to read transcripts (default {PR_DAYS})")
     args = parser.parse_args()
+    if args.thread is not None and not args.codex:
+        parser.error("--thread requires --codex START END")
+    if args.scorecard:
+        from kolin_skills.scorecard import scorecard
+        return scorecard(args.scorecard)
     if args.codex:
         if args.codex[0] > args.codex[1]:
             parser.error("--codex needs ordered dates")
-        return print_codex(*args.codex)
+        return print_codex(*args.codex, args.thread)
     if args.window:
         if args.window[0] > args.window[1] or args.top < 1:
             parser.error("--window needs ordered dates and --top must be positive")

@@ -1,6 +1,6 @@
 ---
 name: pstack-local
-description: Adapt pstack tools to the current harness. Use when a pstack skill names a Cursor tool.
+description: Map Cursor tools and route coding handoffs. Use for investigation, approval, continue, status, full send or merge and apply.
 ---
 
 # Local pstack
@@ -17,4 +17,4 @@ Read only the relevant skill under `~/.agents/vendor/cursor-plugins/{pstack,curs
 | Origin | T3 pull_request_* and watch_pull_request when present, otherwise gh |
 | Skill output | Repo .agents/skills/<name>/SKILL.md |
 
-Resume from the last proven step. Recheck moving inputs. Never repeat a completed playbook just to answer a status question.
+For handoffs use [workflow routing](../../docs/workflows.md#resume-or-start). Resume the first unfinished authorized step. Refresh only changed inputs.

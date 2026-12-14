@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
+import math
 import os
 import pathlib
+import signal
 import socket
+import subprocess
+import tempfile
 import sys
 import time
 import urllib.error
@@ -78,10 +83,14 @@ def main(argv=None):
     target.add_argument("--pid-exit", type=int, help="Positive PID to wait until it exits")
     parser.add_argument("--status", type=int, help="Exact HTTP status code required with --url")
     parser.add_argument("--contains", help="Substring required inside --file")
-    parser.add_argument("--timeout", type=float, default=30.0, help="Max seconds to wait (default: 30)")
+    parser.add_argument("--timeout", type=float, default=30.0, help="Max seconds per readiness or smoke stage (default: 30)")
     parser.add_argument("--interval", type=float, default=0.2, help="Probe interval seconds (default: 0.2)")
+    parser.add_argument("--smoke", choices=("npm", "pnpm", "yarn", "bun"),
+                        help="Run dev then smoke scripts on a fresh loopback port with shared scratch")
     args = parser.parse_args(argv)
-    if args.timeout <= 0 or args.interval <= 0:
+    if args.smoke and not args.port:
+        parser.error("--smoke requires --port")
+    if not all(math.isfinite(n) and n > 0 for n in (args.timeout, args.interval)):
         print("wait-ready: --timeout and --interval must be positive", file=sys.stderr)
         return 2
     if args.port:
@@ -108,13 +117,57 @@ def main(argv=None):
             return 2
         label = f"pid {args.pid_exit} exit"
         probe = lambda _rem: pid_exited(args.pid_exit)
+    if not args.smoke:
+        return wait(args, label, probe)
+    if host not in ("localhost", "127.0.0.1", "::1") or probe(0.5):
+        parser.error("use a fresh loopback port")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    with tempfile.TemporaryDirectory(prefix="verify-") as scratch:
+        env = dict(os.environ, TMPDIR=scratch, TMP=scratch, TEMP=scratch, PORT=str(port), HOST=host)
+        with owned_script(args.smoke, "dev", env) as server:
+            result = wait(args, label, probe, server)
+            if result:
+                return result
+            with owned_script(args.smoke, "smoke", env) as check:
+                try:
+                    status = check.wait(timeout=args.timeout)
+                except subprocess.TimeoutExpired:
+                    print("wait-ready: smoke check timed out", file=sys.stderr)
+                    return 124
+            if server.poll() is not None:
+                print("wait-ready: server exited during verification", file=sys.stderr)
+                return status or 1
+            return status
+
+
+@contextlib.contextmanager
+def owned_script(manager, name, env):
+    with subprocess.Popen([manager, "run", name], env=env, start_new_session=True,
+                          stdout=sys.stderr if name == "dev" else None) as process:
+        try:
+            yield process
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    print(f"wait-ready: stopping unresponsive {name} group", file=sys.stderr)
+                os.killpg(process.pid, signal.SIGKILL)
+
+
+def wait(args, label, probe, server=None):
     started = time.monotonic()
     deadline = started + args.timeout
     while True:
         remaining = deadline - time.monotonic()
-        if probe(max(0.05, remaining)):
+        ready = probe(max(0.05, remaining))
+        if server and server.poll() is not None:
+            print(f"wait-ready: server exited with {server.returncode} before readiness", file=sys.stderr)
+            return 1
+        if ready:
             elapsed = time.monotonic() - started
-            print(f"wait-ready: {label} ready in {elapsed:.2f}s")
+            print(f"wait-ready: {label} ready in {elapsed:.2f}s", file=sys.stderr if server else sys.stdout)
             return 0
         remaining = deadline - time.monotonic()
         if remaining <= 0:
