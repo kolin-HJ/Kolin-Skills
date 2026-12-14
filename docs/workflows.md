@@ -21,13 +21,7 @@ At handoff stop only servers started for this task, confirm exit and remove only
 
 ## Managed verification
 
-For an approved foreground server and a scripted check on a fresh worktree port, use:
-
-```sh
-wait-ready --port 4173 --serve '["npm","run","dev","--","--port","4173"]' --check npm run smoke
-```
-
-Use direct argument lists. Both commands share a temporary directory via TMPDIR. Keep evidence outside it. The wrapper stops its server process group and removes that directory on completion, readiness failure or normal interruption. Use plain readiness probes for shared services. Never wrap an action that a guard would block.
+For a repo with approved foreground `dev` and `smoke` scripts that honor HOST and PORT, use `wait-ready --port 127.0.0.1:4173 --smoke npm` on a fresh port. Inspect both scripts first. Both get a temporary directory via TMPDIR. Save evidence elsewhere. The wrapper stops both process groups and removes scratch on completion, readiness failure or normal interruption. Use plain readiness probes for shared services.
 
 ## One-page shape
 

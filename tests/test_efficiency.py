@@ -18,18 +18,48 @@ MODEL_HOOK = REPO / "hooks/agent-default-model.py"
 
 
 class WaitReadyTests(unittest.TestCase):
-    def test_owned_server_and_scratch_are_cleaned_after_a_failed_check(self):
+    def test_smoke_reaps_both_groups_and_scratch_on_failure_or_interruption(self):
         with tempfile.TemporaryDirectory() as directory:
-            marker = pathlib.Path(directory) / "ready"
-            server = "import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
-            check = "import tempfile,sys; print(tempfile.gettempdir()); sys.exit(7)"
-            result = subprocess.run([str(WAIT_READY), "--file", str(marker), "--timeout", "3",
-                                     "--serve", json.dumps([sys.executable, "-c", server, str(marker)]),
-                                     "--check", sys.executable, "-c", check], capture_output=True, text=True, timeout=10)
-            self.assertEqual(result.returncode, 7, result.stderr)
-            self.assertFalse(pathlib.Path(result.stdout.splitlines()[0]).exists())
-            with self.assertRaises(ProcessLookupError):
-                os.kill(int(marker.read_text()), 0)
+            tool = pathlib.Path(directory) / "npm"
+            tool.write_text(f"""#!{sys.executable}
+import os, signal, socket, sys
+if sys.argv[2] == "dev":
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", int(os.environ["PORT"])))
+        server.listen()
+        signal.pause()
+print(os.environ["TMPDIR"], flush=True)
+if os.environ["MODE"] == "interrupt":
+    os.kill(os.getppid(), signal.SIGTERM)
+    signal.pause()
+sys.exit(7)
+""")
+            tool.chmod(0o700)
+            for mode in ("fail", "interrupt"):
+                with socket.socket() as sock:
+                    sock.bind(("127.0.0.1", 0))
+                    port = str(sock.getsockname()[1])
+                env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"], MODE=mode)
+                result = subprocess.run([str(WAIT_READY), "--port", "127.0.0.1:" + port,
+                                         "--timeout", "3", "--smoke", "npm"],
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                if mode == "fail":
+                    self.assertEqual(result.returncode, 7, result.stderr)
+                self.assertFalse(pathlib.Path(result.stdout.strip()).exists())
+                with socket.socket() as probe:
+                    self.assertNotEqual(probe.connect_ex(("127.0.0.1", int(port))), 0)
+
+    def test_smoke_rejects_nested_commands_and_occupied_targets(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            sock.listen()
+            port = str(sock.getsockname()[1])
+            for args in (["--smoke", "docker"], ["--smoke", "npm"], ["--smoke", "npm", "--check", "docker"]):
+                result = subprocess.run([str(WAIT_READY), "--port", "127.0.0.1:" + port, *args],
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 2)
+            self.assertIn("unrecognized arguments", result.stderr)
 
     def test_waits_for_tcp_port_and_file_contains(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
