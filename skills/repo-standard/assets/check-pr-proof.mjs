@@ -51,6 +51,13 @@ function visualProof(text, head, problems, notes) {
   if (images.some(shot => shot.source === "remote")) notes.push("Open the remote screenshots to confirm size and content. Only their links were checked.");
 }
 
+function failedRun(line) {
+  const result = line.replace(/^.*?Ran:\s*/i, "").replace(/^`[^`]+`,?\s*/, "");
+  return /^(?:failed|failure|error|timed out)\b|\b[1-9]\d*\s+(?:failed|failures?|errors?)\b|\bexit(?:ed)?(?: with)?(?: code| status)?[: ]+[-+]?[1-9]\d*\b|\bfailed[.!]?$/i.test(
+    result.replace(/\b0 failed\b/gi, "")
+  );
+}
+
 function inspectProof({ body, changedFiles, head = "HEAD" }) {
   const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
   const text = visible.split(/\r?\n/).filter(line => !UNFILLED.test(line)).join("\n");
@@ -61,7 +68,8 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
   const ran = (lines ?? []).filter(line => RAN_LINE.test(line));
   const commands = ran.map(line => RAN_LINE.exec(line)[1]).filter(Boolean);
   const notRun = (lines ?? []).flatMap(line => NOT_RUN_LINE.exec(line)?.slice(1) ?? []);
-  const report = { problems, notes, commands, allowed, length: visible.length, ran, notRun };
+  const ui = changedFiles.some(file => /\.(?:[jt]sx|css|scss|sass|less)$/i.test(file) && !/(?:\.test\.|\.spec\.|(?:^|\/)(?:tests?|__tests__)\/)/.test(file));
+  const report = { problems, notes, commands, allowed, length: visible.length, ran, notRun, ui };
   if (lines === null) {
     problems.push("the PR body has no ## Verification section");
     return report;
@@ -76,7 +84,9 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
       );
     }
   }
-  const ui = changedFiles.some(file => /\.[jt]sx$/.test(file) && !/(?:\.test\.|\.spec\.|(?:^|\/)(?:tests?|__tests__)\/)/.test(file));
+  if (ran.some(failedRun)) {
+    problems.push("Verification reports a failed check. Fix and rerun it. Keep initial failures in a separate regression section.");
+  }
   if (ui && !notRun.some(reason => /^(?:visual proof|screenshots?)\b/i.test(reason) && NOT_RUN_REASON.test(reason))) {
     visualProof(text, head, problems, notes);
   }

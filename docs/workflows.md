@@ -35,11 +35,11 @@ Show the user outcome, the best design from scratch, the smallest viable change,
 
 ## Brief
 
-Give the original request, owned files, constraints, observed result that proves success and exclusions. Keep small sequential tasks with the parent. Start independent review without the builder's conversation. Provide base, head, PR draft and evidence locations. Separate the code verdict from outstanding checks.
+Give the original request, owned files, constraints, observed result that proves success and exclusions. Keep small or sequential tasks with one builder. Use a script for mechanical work. Delegate only a substantial independent unit with disjoint files, proof and useful concurrent work. Budget handoff and integration time. For hard cross-service reasoning compare higher effort on matched tasks first. Ask for a second opinion only on a specific unresolved risk. Keep mandatory reviews. Start independent review without the builder's conversation. Provide base, head, PR draft and evidence locations. Separate the code verdict from outstanding checks.
 
 ## Pull request
 
-Use the repo's template or `pr-body <base> --feature NAME=PATHS`. Aim for 1,500 characters. Lead with what changed for the user and where the reviewer should look first. Include net lines, tested head, evidence and gaps. A passing build alone cannot prove the user flow.
+Use the repo's template or `pr-body <base> --feature NAME=PATHS`. Aim for 1,500 characters. Lead with what changed for the user and where the reviewer should look first. Include net lines, tested head, evidence and gaps. Put final outcomes under Verification. Keep the initial failing case and fix under Regression. For UI drive the changed interaction and inspect both widths. For permissions check denial and unchanged data. For writes repeat the action and read back after reload. For money reconcile exact totals and rounding on a fixture. Use isolated data and disclose every untested path.
 
 Before handoff, compare the published title and body with the final diff. Correct stale claims on a PR you own when edits are authorized. For a stack, describe only the changes since each PR's base.
 

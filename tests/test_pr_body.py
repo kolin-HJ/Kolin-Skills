@@ -84,6 +84,10 @@ class PrBodyTests(unittest.TestCase):
             "## Check these\n", body)
         self.assertLess(len(body.splitlines()), 30)
 
+    def test_css_only_pr_gets_visual_proof(self):
+        self.write("src/price.module.css", ".price { display: grid }")
+        self.assertIn("## Visual proof", self.body("Pricing=src/"))
+
     def test_visual_proof_is_omitted_when_the_diff_has_no_ui(self):
         self.write("src/price.ts", "export const price = 2;\n")
         body = self.body("Pricing=src/price.ts")

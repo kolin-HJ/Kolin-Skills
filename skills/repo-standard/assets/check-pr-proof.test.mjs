@@ -103,3 +103,21 @@ test("a feature PR, a PR into staging and a fork branch named staging are not re
   assert.equal(isReleasePr(pr("main", "staging", "someone/repo")), false);
   assert.equal(isReleasePr(undefined), false);
 });
+
+test("stylesheet edits need viewport evidence while test fixtures do not", () => {
+  const body = "## Verification\n- Ran: `npm test` passed";
+  for (const file of ["Card.module.css", "layout.scss", "theme.sass", "app.less"]) {
+    assert.match(proofProblems({ body, changedFiles: [file] })[0], /Visual proof/);
+    assert.deepEqual(proofProblems({ body, changedFiles: ["__tests__/" + file] }), []);
+  }
+});
+
+test("a failed final check blocks even with another passing command", () => {
+  for (const line of ["npm test failed", "`npm test` failed", "`test` exited 2", "`test` 8 passed, 1 failed"]) {
+    const body = "## Verification\n- Ran: `lint` passed\n- Ran: " + line;
+    assert.match(proofProblems({ body, changedFiles: SCRIPT_FILE })[0], /failed check/);
+  }
+  for (const line of ["`test` 8 passed, 0 failed", "`test failed` passed", "`test` exited 0", "`test` passed for failed payments"]) {
+    assert.deepEqual(proofProblems({ body: "## Verification\n- Ran: " + line, changedFiles: SCRIPT_FILE }), []);
+  }
+});
