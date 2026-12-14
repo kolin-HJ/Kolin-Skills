@@ -52,10 +52,13 @@ function visualProof(text, head, problems, notes) {
 }
 
 function failedRun(line) {
-  const result = line.replace(/^.*?Ran:\s*/i, "").replace(/^`[^`]+`,?\s*/, "");
-  return /^(?:failed|failure|error|timed out)\b|\b[1-9]\d*\s+(?:failed|failures?|errors?)\b|\bexit(?:ed)?(?: with)?(?: code| status)?[: ]+[-+]?[1-9]\d*\b|\bfailed[.!]?$/i.test(
-    result.replace(/\b0 failed\b/gi, "")
-  );
+  const match = /^\s*[-*]?\s*Ran:\s*(?:`[^`]+`,?\s*)?(.*)$/i.exec(line);
+  if (!match) return false;
+  const result = match[1].trim().replace(/\b0 failed\b/gi, "");
+  return /^(?:fail(?:ed|ure)?|error|timed out)\b/i.test(result)
+    || /\b[1-9]\d*\s+(?:failed|failures?|errors?)\b/i.test(result)
+    || /\bexit(?:ed)?(?: with)?(?: code| status)?[: ]+[-+]?[1-9]\d*\b/i.test(result)
+    || /\b(?:fail(?:ed|ure)?|timed out)\b(?:[.!,:]|$|\s+(?:on|in|with|at|after|because)\b)/i.test(result);
 }
 
 function inspectProof({ body, changedFiles, head = "HEAD" }) {
@@ -84,7 +87,7 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
       );
     }
   }
-  if (ran.some(failedRun)) {
+  if (lines.some(failedRun)) {
     problems.push("Verification reports a failed check. Fix and rerun it. Keep initial failures in a separate regression section.");
   }
   if (ui && !notRun.some(reason => /^(?:visual proof|screenshots?)\b/i.test(reason) && NOT_RUN_REASON.test(reason))) {

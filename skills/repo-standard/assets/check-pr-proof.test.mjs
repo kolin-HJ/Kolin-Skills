@@ -113,7 +113,7 @@ test("stylesheet edits need viewport evidence while test fixtures do not", () =>
 });
 
 test("a failed final check blocks even with another passing command", () => {
-  for (const line of ["npm test failed", "`npm test` failed", "`test` exited 2", "`test` 8 passed, 1 failed"]) {
+  for (const line of ["npm test failed on Linux", "npm test failed  ", "`npm test`, FAIL", "npm test FAIL", "npm test failed", "`npm test` failed", "`test` exited 2", "`test` 8 passed, 1 failed"]) {
     const body = "## Verification\n- Ran: `lint` passed\n- Ran: " + line;
     assert.match(proofProblems({ body, changedFiles: SCRIPT_FILE })[0], /failed check/);
   }
