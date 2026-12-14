@@ -17,4 +17,4 @@ Read only the relevant skill under `~/.agents/vendor/cursor-plugins/{pstack,curs
 | Origin | T3 pull_request_* and watch_pull_request when present, otherwise gh |
 | Skill output | Repo .agents/skills/<name>/SKILL.md |
 
-Resume from the last proven step. Recheck moving inputs. Never repeat a completed playbook just to answer a status question.
+Resume the first unfinished authorized step. For investigate, approval, status, full send or merge and apply, follow [workflow routing](../../docs/workflows.md#resume-or-start). Refresh only changed inputs.

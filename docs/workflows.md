@@ -2,14 +2,32 @@
 
 The policy owns approvals. Use the smallest path that proves the requested outcome.
 
-## Returning to a task
+## Resume or start
 
-Read the request and the last handoff. Check what moved before acting. For local work, one `git status --short --branch` plus the relevant diff usually suffices. For PR work read the head, base, checks and outstanding reviews together. Reuse this snapshot until a write or outside change can invalidate it.
+Use the latest request, approvals and handoff. Read local branch status and the relevant diff, or PR head, base, checks and unresolved reviews together. Reuse unchanged evidence. Read back uncertain writes before retrying.
 
-- A status question gets the result, remaining work and next owner. Keep authorized work moving.
-- “Continue” resumes the approved scope. Reuse an explicit yes for the exact action. No new merge, release, deployment or message authority follows from it.
-- After a failure, isolate the cause, change one thing and retry the affected check. Use `gate-run -- <command>` for noisy gates and `wait-ready` for local readiness. Preserve exit codes and full logs.
-- For unattended PR work, explicit `full send` covers implementation, proof, independent review where required, fixes and watching through green. Stop before merge. A normal coding request never grants those extra permissions.
+| Request | Next action | Stop at |
+|---|---|---|
+| Investigate | Reproduce, trace the cause and propose the smallest fix | Evidence and recommendation |
+| Let's do it | Implement the approved scope and verify the real outcome | Next unapproved decision |
+| Continue | Resume the first unfinished authorized step | Existing boundary |
+| Status | Give the change, risk and owner in three lines | Keep authorized work moving |
+| Full send | Follow the full-send skill through review and CI | Green PR before merge |
+| Merge and apply | Verify target and approvals, merge green PRs in order, sync the named environment and check the installed artifact | Report the verified environment |
+
+Bundle decisions. Interrupt for a blocker, changed risk, needed choice or verified milestone. Inspect targeted lines first. Use `gate-run -- <command>` for noisy gates and `wait-ready` for readiness. Keep full evidence outside chat. After a failure change one hypothesis and rerun the affected check.
+
+At handoff stop only servers started for this task, confirm exit and remove only owned scratch files. Preserve evidence, shared services and anything the user wants running. Report leftovers. For recurring corrections, collect two independent examples and propose one regression check with its expected failure.
+
+## Managed verification
+
+For an approved foreground server and a scripted check on a fresh worktree port, use:
+
+```sh
+wait-ready --port 4173 --serve '["npm","run","dev","--","--port","4173"]' --check npm run smoke
+```
+
+Use direct argument lists. Both commands share a temporary directory via TMPDIR. Keep evidence outside it. The wrapper stops its server process group and removes that directory on completion, readiness failure or normal interruption. Use plain readiness probes for shared services. Never wrap an action that a guard would block.
 
 ## One-page shape
 

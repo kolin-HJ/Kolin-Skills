@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 PASSTHROUGH_LINES = 40
+MAX_CHARS = 8000
 PASS_TAIL_LINES = 10
 FAIL_TAIL_LINES = 35
 FAIL_MATCH_CAP = 40
@@ -16,18 +17,26 @@ ERROR_LINE = re.compile(
 )
 
 
-def summarize(lines, returncode, log_path):
+def summarize(output, returncode, log_path):
+    lines = output.splitlines()
     total = len(lines)
-    if total <= PASSTHROUGH_LINES:
+    if total <= PASSTHROUGH_LINES and len(output) <= MAX_CHARS:
+        log_path.unlink()
         return "\n".join(lines)
     if returncode == 0:
-        body = "\n".join(lines[-PASS_TAIL_LINES:])
-        return f"{body}\ngate-run: PASS (exit 0, {total} lines; full log: {log_path})"
-    matched_idx = [idx for idx, line in enumerate(lines) if ERROR_LINE.search(line)][:FAIL_MATCH_CAP]
-    tail_start = max(0, total - FAIL_TAIL_LINES)
-    picked = sorted(set(matched_idx) | set(range(tail_start, total)))
-    body = "\n".join(lines[idx] for idx in picked)
-    return f"{body}\ngate-run: FAIL (exit {returncode}, {total} lines; full log: {log_path})"
+        status = "PASS"
+        picked = lines[-PASS_TAIL_LINES:]
+    else:
+        status = "FAIL"
+        tail = max(0, total - FAIL_TAIL_LINES)
+        picked = []
+        for idx, line in enumerate(lines):
+            if idx >= tail or (len(picked) < FAIL_MATCH_CAP and ERROR_LINE.search(line)):
+                picked.append(line)
+    budget = MAX_CHARS // max(1, len(picked))
+    half = (budget - 5) // 2
+    body = "\n".join(line if len(line) < budget else line[:half] + " … " + line[-half:] for line in picked)
+    return f"{body}\ngate-run: {status} (exit {returncode}, {total} lines; full log: {log_path})"
 
 
 def main(argv=None):
@@ -45,9 +54,7 @@ def main(argv=None):
             log_path.unlink(missing_ok=True)
             print(f"gate-run: cannot execute {args[0]}: {error}", file=sys.stderr)
             return 127
-    output = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-    if len(output) <= PASSTHROUGH_LINES:
-        log_path.unlink(missing_ok=True)
+    output = log_path.read_text(encoding="utf-8", errors="replace")
     rendered = summarize(output, proc.returncode, log_path)
     if rendered:
         stream = sys.stdout if proc.returncode == 0 else sys.stderr

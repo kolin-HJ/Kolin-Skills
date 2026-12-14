@@ -18,6 +18,19 @@ MODEL_HOOK = REPO / "hooks/agent-default-model.py"
 
 
 class WaitReadyTests(unittest.TestCase):
+    def test_owned_server_and_scratch_are_cleaned_after_a_failed_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = pathlib.Path(directory) / "ready"
+            server = "import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+            check = "import tempfile,sys; print(tempfile.gettempdir()); sys.exit(7)"
+            result = subprocess.run([str(WAIT_READY), "--file", str(marker), "--timeout", "3",
+                                     "--serve", json.dumps([sys.executable, "-c", server, str(marker)]),
+                                     "--check", sys.executable, "-c", check], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertFalse(pathlib.Path(result.stdout.splitlines()[0]).exists())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(marker.read_text()), 0)
+
     def test_waits_for_tcp_port_and_file_contains(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
             srv.bind(("127.0.0.1", 0))
@@ -65,6 +78,20 @@ class WaitReadyTests(unittest.TestCase):
 
 
 class GateRunTests(unittest.TestCase):
+    def test_wide_gate_keeps_full_log_and_bounded_diagnostics(self):
+        for code in (0, 3):
+            result = subprocess.run([str(GATE_RUN), "--", sys.executable, "-c",
+                                     f"print('ERROR ' + 'x'*100000 + ' end'); exit({code})"],
+                                    text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, code)
+            output = result.stderr if code else result.stdout
+            self.assertLess(len(output), 8500)
+            self.assertIn("ERROR ", output)
+            self.assertIn(" end", output)
+            log = pathlib.Path(output.split("full log: ")[1].strip()[:-1])
+            self.addCleanup(log.unlink)
+            self.assertEqual(log.read_text(), "ERROR " + "x"*100000 + " end\n")
+
     def test_short_output_passes_through_verbatim_and_missing_binary_exits_127(self):
         result = subprocess.run(
             [sys.executable, str(GATE_RUN), "--", sys.executable, "-c", "print('line1\\nline2')"],
