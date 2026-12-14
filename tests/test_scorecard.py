@@ -1,0 +1,62 @@
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+CLI = pathlib.Path(__file__).resolve().parents[1] / "bin/context-audit"
+HEADER = "kind,case,revision,profile,outcome,evidence,seconds,usd,attempts,interventions,repeats,reviews,useful,delegated,rewrites,defects,correction"
+BASE = "fix,a,abc1234,standard,accepted,proof/a,80,2,1,1,0,1,1,2,1,0,stale-claim"
+FAST = "fix,a,abc1234,fast,accepted,proof/b,40,1,1,0,0,0,0,0,0,0,"
+
+
+class ScorecardTests(unittest.TestCase):
+    def score(self, *rows):
+        with tempfile.TemporaryDirectory() as home:
+            path = pathlib.Path(home) / "runs.csv"
+            path.write_text("\n".join((HEADER, *rows)) + "\n")
+            return subprocess.run([str(CLI), "--scorecard", str(path)], text=True, capture_output=True, timeout=10)
+
+    def test_matched_profiles_include_failure_spend_and_repeat_feedback(self):
+        failed = BASE.replace(",a,", ",b,").replace("accepted", "failed").replace(",80,2,", ",20,4,")
+        result = self.score(BASE, failed, FAST, FAST.replace(",a,", ",b,"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("standard  1/2 accepted", result.stdout)
+        self.assertIn("$6.00/accepted", result.stdout)
+        self.assertIn("2/2 useful reviews", result.stdout)
+        self.assertIn("2/4 rewrites", result.stdout)
+        self.assertIn("stale-claim", result.stdout)
+        self.assertIn("hold fast", result.stdout)
+        self.assertNotIn("proof/a", result.stdout)
+
+    def paired(self, last):
+        paired = [row.replace(",a,", f",{case},") for case in "bcde" for row in (BASE, FAST)]
+        return self.score(BASE, last, *paired)
+
+    def test_only_matched_improvements_reach_a_held_out_trial(self):
+        result = self.paired(FAST)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("trial fast", result.stdout)
+        self.assertIn("5/5 first try", result.stdout)
+
+    def test_no_recommendation_for_missing_cost_or_followup_or_regression(self):
+        for row in (FAST.replace(",40,1,", ",40,,"), FAST[:-2] + ",",
+                    FAST.replace("accepted", "critical"), FAST[:-2] + "1,"):
+            result = self.paired(row)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("hold", result.stdout)
+            self.assertNotIn("trial fast", result.stdout)
+
+    def test_invalid_data_never_looks_like_a_success(self):
+        for row in (BASE, FAST.replace(",40,", ",NaN,"), FAST.replace(",40,", ",-1,"),
+                    FAST.replace("proof/b", ""), FAST.replace("accepted", "maybe"),
+                    FAST.replace(",1,0,0,0,0,", ",1,0,0,0,1,")):
+            result = self.score(BASE, row)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("row 3", result.stderr)
+            self.assertNotIn("proof/b", result.stderr)
+
+    def test_mismatched_tasks_do_not_compete(self):
+        result = self.score(BASE, FAST.replace("abc1234", "def5678"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("unmatched", result.stdout)
+        self.assertNotIn("trial", result.stdout)
