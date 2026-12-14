@@ -1,34 +1,72 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const RUNNABLE_SOURCE = /^(apps\/web\/src|packages\/[^/]+\/src)\/(?!.*\.test\.ts$)/;
-const RAN_LINE = /^\s*[-*]\s*Ran:\s*`[^`]+`.*\S/;
-const NOT_RUN_LINE = /^\s*[-*]\s*Not run:\s*(.*)$/;
+const RAN_LINE = /^\s*[-*]?\s*Ran:\s*(?:`([^`]+)`,?\s+[^,\s]|[^`\s].*\s(?:ok|passed|failed|succeeded|exited)\b)/i;
+const NOT_RUN_LINE = /^\s*[-*]?\s*Not run:\s*(.*)$/i;
 const NOT_RUN_REASON = /\S.*\b(because|since)\b.*\S/i;
 const APP_PROOF_COMMAND = /^\s*[-*]\s*Ran:\s*`pnpm -s verify [^`]*`/;
 const APP_PROOF_SKIP = /^verify\b.*\b(because|since)\b.*\S/i;
 const HEADING = /^##\s+(.+?)\s*$/;
+const UNFILLED = /<(?:command|result|check|why|kind|who and where|screenshot)\b[^>]*>|\b(?:TODO|TBD)\b/i;
 
 function section(body, title) {
   const lines = body.split(/\r?\n/);
-  const start = lines.findIndex((line) => HEADING.exec(line)?.[1] === title);
+  const start = lines.findIndex((line) => HEADING.exec(line)?.[1].toLowerCase() === title.toLowerCase());
   if (start === -1) return null;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => HEADING.test(line));
   return end === -1 ? rest : rest.slice(0, end);
 }
 
-export function proofProblems({ body, changedFiles }) {
-  const lines = section(body, "Verification");
-  if (lines === null) return ["the PR body has no ## Verification section"];
-  const ran = lines.filter((line) => RAN_LINE.test(line));
-  const notRun = lines.flatMap((line) => {
-    const match = NOT_RUN_LINE.exec(line);
-    return match ? [match[1] ?? ""] : [];
-  });
+function screenshot(line, head) {
+  const match = /^\s*[-*]?\s*(390|1440)\s*px:\s*(?:!\[[^\]]*\]\(([^)]+)\)|`([^`]+)`|(\S+))/i.exec(line);
+  if (!match) return;
+  const [, width, image, quoted, bare] = match;
+  const path = image ?? quoted ?? bare;
+  if (/^https:\/\/github\.com\/user-attachments\/assets\/[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(path)) {
+    return { width, path, source: "remote" };
+  }
+  if (!/^[\w./-]+\.png$/i.test(path) || path.startsWith("/") || path.split("/").includes("..")) return;
+  const blob = spawnSync("git", ["cat-file", "blob", head + ":" + path], { maxBuffer: 16 * 1024 * 1024 });
+  if (blob.status !== 0 || blob.stdout.length < 33) return;
+  if (blob.stdout.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") return;
+  if (blob.stdout.toString("ascii", 12, 16) !== "IHDR" || blob.stdout.readUInt32BE(16) !== Number(width)) return;
+  if (blob.stdout.toString("hex", blob.stdout.length - 8) !== "49454e44ae426082") return;
+  return { width, path, source: "git" };
+}
+
+function visualProof(text, head, problems, notes) {
+  const shots = new Map();
+  for (const line of section(text, "Visual proof") ?? []) {
+    const shot = screenshot(line, head);
+    if (shot) shots.set(shot.width, shot);
+    if (shots.size === 2) break;
+  }
+  const images = [...shots.values()];
+  if (new Set(images.map(shot => shot.path)).size !== 2) {
+    problems.push("## Visual proof needs separate 390 px and 1440 px screenshots (committed PNGs or GitHub attachments), or explain why in Verification with Not run: visual proof, because …");
+  }
+  if (images.some(shot => shot.source === "remote")) notes.push("Open the remote screenshots to confirm size and content. Only their links were checked.");
+}
+
+function inspectProof({ body, changedFiles, head = "HEAD" }) {
+  const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const text = visible.split(/\r?\n/).filter(line => !UNFILLED.test(line)).join("\n");
+  const lines = section(text, "Verification");
   const problems = [];
-  if (ran.length === 0) {
+  const notes = [];
+  const allowed = [...text.matchAll(/^[ \t]*[-*]?[ \t]*Allowed ([\w-]+):[ \t]*\S/gm)].map(m => m[1]);
+  const ran = (lines ?? []).filter(line => RAN_LINE.test(line));
+  const commands = ran.map(line => RAN_LINE.exec(line)[1]).filter(Boolean);
+  const notRun = (lines ?? []).flatMap(line => NOT_RUN_LINE.exec(line)?.slice(1) ?? []);
+  const report = { problems, notes, commands, allowed, length: visible.length, ran, notRun };
+  if (lines === null) {
+    problems.push("the PR body has no ## Verification section");
+    return report;
+  }
+  if (!ran.length && !notRun.some(reason => NOT_RUN_REASON.test(reason))) {
     problems.push("## Verification lists no `- Ran: \\`<command>\\` <result>` line");
   }
   for (const reason of notRun) {
@@ -38,7 +76,18 @@ export function proofProblems({ body, changedFiles }) {
       );
     }
   }
-  const touchesApp = changedFiles.some((file) => RUNNABLE_SOURCE.test(file));
+  const ui = changedFiles.some(file => /\.[jt]sx$/.test(file) && !/(?:\.test\.|\.spec\.|(?:^|\/)(?:tests?|__tests__)\/)/.test(file));
+  if (ui && !notRun.some(reason => /^(?:visual proof|screenshots?)\b/i.test(reason) && NOT_RUN_REASON.test(reason))) {
+    visualProof(text, head, problems, notes);
+  }
+  return report;
+}
+
+export function proofProblems(input) {
+  const { problems, ran, notRun, notes } = inspectProof(input);
+  if (notes.length) console.warn(notes.join(" "));
+  if (problems.length) return problems;
+  const touchesApp = input.changedFiles.some((file) => RUNNABLE_SOURCE.test(file));
   const provedOnApp =
     ran.some((line) => APP_PROOF_COMMAND.test(line)) ||
     notRun.some((reason) => APP_PROOF_SKIP.test(reason));
@@ -62,6 +111,10 @@ export function isReleasePr(pullRequest) {
 }
 
 function main() {
+  if (process.argv[2] === "--inspect") {
+    console.log(JSON.stringify(inspectProof(JSON.parse(readFileSync(0, "utf8")))));
+    return;
+  }
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
     console.log("check-pr-proof: not a pull_request event, nothing to check");
     return;
@@ -71,20 +124,13 @@ function main() {
     console.log("check-pr-proof: a staging to main release carries the proof of its merged PRs");
     return;
   }
-  const base = process.env.BASE_REF ?? "";
-  execFileSync("git", [
-    "fetch",
-    "--no-tags",
-    "--depth=1",
-    "origin",
-    `+refs/heads/${base}:refs/remotes/origin/${base}`,
-  ]);
-  const changedFiles = execFileSync("git", ["diff", "--name-only", `origin/${base}`, "HEAD"], {
+  const { base, head, body } = event.pull_request;
+  const changedFiles = execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", `${base.sha}...${head.sha}`], {
     encoding: "utf8",
   })
-    .split("\n")
+    .split("\0")
     .filter(Boolean);
-  const problems = proofProblems({ body: event.pull_request?.body ?? "", changedFiles });
+  const problems = proofProblems({ body: body ?? "", changedFiles, head: head.sha });
   if (problems.length === 0) {
     console.log("check-pr-proof: the PR body states its verification");
     return;

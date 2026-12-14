@@ -31,6 +31,15 @@ def invoke(hook, payload, cwd):
 
 
 class NativeHookPayloadTests(unittest.TestCase):
+    def test_codex_auto_merge_stops_before_any_network_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run([sys.executable, str(REPO / "hooks/gate/git_guard.py"), "hook"],
+                                    input=json.dumps({"tool_name": "mcp__t3_code__pull_request_merge",
+                                                      "tool_input": {"auto": True}, "cwd": directory}),
+                                    text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("auto-merge", result.stderr)
+
     def test_lint_reports_the_edited_file_for_native_payloads(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)

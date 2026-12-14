@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from kolin_skills.helpers import (
-    DERIVED, DROPPED_SKILLS, GIT, HOME, LINKS, MERGED_JSON, NPX_SKILL_LOCK, OTHER_INSTALLERS,
+    CODEX_HOMES, DERIVED, DROPPED_SKILLS, GIT, HOME, LEGACY_HOOK_PATHS, LINKS, MERGED_JSON, NPX_SKILL_LOCK, OTHER_INSTALLERS,
     OWN_SKILL_HOMES, READ_ONLY_EXECUTABLES, RENDERED, REPO, STATE_DIR, TRUNK,
     VENDOR, VENDOR_AGENTS, VENDOR_SKILL_HOMES, WATCHED_HOMES, Plan, antigravity_config_dirs,
     codex_agent_toml, declared_upstream_skills, git, merge_antigravity_hooks,
@@ -61,13 +61,14 @@ def repoint_dangling_upstream_links(plan):
                 plan.link(pathlib.Path(f"../../.agents/skills/{name}"), path)
 
 
-def prune_stale_links(plan, directory):
+def prune_stale_links(plan, directory, roots):
     if not directory.is_dir():
         return
     for path in sorted(directory.iterdir()):
         if not path.is_symlink() or path in plan.owned:
             continue
-        if not path.exists() or os.readlink(path).startswith((str(VENDOR), str(DERIVED))):
+        retired = str(path) in LEGACY_HOOK_PATHS and any(path.resolve() == pathlib.Path(root) / "hooks" / path.name for root in roots)
+        if retired or not path.exists() or os.readlink(path).startswith((str(VENDOR), str(DERIVED))):
             plan.remove(path)
 
 
@@ -111,24 +112,31 @@ def apply(plan, roots):
     own_agents = sorted((REPO / "agents").glob("*.md"))
     vendored_agents = [VENDOR / path for path in VENDOR_AGENTS if (VENDOR / path).is_file()]
     agents = own_agents + [agent for agent in vendored_agents if agent.name not in {own.name for own in own_agents}]
+    generated = set()
     for agent in agents:
         plan.link(agent, HOME / ".claude/agents" / agent.name)
-        plan.write(HOME / ".codex/agents" / f"{agent.stem}.toml", codex_agent_toml(agent.read_text()))
+        mirror = codex_agent_toml(agent.read_text())
+        for home in CODEX_HOMES:
+            path = HOME / home / "agents" / f"{agent.stem}.toml"
+            plan.write(path, mirror)
+            generated.add(str(path))
     repoint_dangling_upstream_links(plan)
     for home in WATCHED_HOMES:
-        prune_stale_links(plan, HOME / home)
+        prune_stale_links(plan, HOME / home, roots)
     state_file = STATE_DIR / "state.json"
-    generated = {str(HOME / ".codex/agents" / f"{agent.stem}.toml") for agent in agents}
     previous = set(json.loads(state_file.read_text())["generated"]) if state_file.is_file() else set()
+    active = {pathlib.Path(path).resolve() for path in generated}
     for stale in sorted(previous - generated):
-        if pathlib.Path(stale).is_file():
-            plan.remove(pathlib.Path(stale))
+        path = pathlib.Path(stale)
+        if path.is_file() and path.parent.resolve() / path.name not in active:
+            plan.remove(path)
 
-    for source, destination in MERGED_JSON.items():
+    for source, destinations in MERGED_JSON.items():
         wanted = json.loads(render_template((REPO / source).read_text()))
-        path = HOME / destination
-        current = json.loads(path.read_text()) if path.is_file() else {}
-        plan.write_json(path, merge_settings(current, wanted, roots))
+        for destination in destinations:
+            path = HOME / destination
+            current = json.loads(path.read_text()) if path.is_file() else {}
+            plan.write_json(path, merge_settings(current, wanted, roots))
     wanted_ag_skills = json.loads(render_template((REPO / "antigravity/skills.json").read_text()))
     wanted_ag_hooks = json.loads(render_template((REPO / "antigravity/hooks.json").read_text()))
     for config_dir in antigravity_config_dirs():

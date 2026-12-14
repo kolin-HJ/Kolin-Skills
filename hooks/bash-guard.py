@@ -7,7 +7,7 @@ import subprocess
 import sys
 import uuid
 
-from gate.git_guard import ATLAS_REPO, github_repo, origin_repo
+from gate.git_guard import ATLAS_REPO, MCP_MERGE_TOOLS, github_repo, origin_repo
 from gate.transcript import is_user_prompt
 
 
@@ -84,7 +84,6 @@ SLOT_CLAMP_NOTE = (
     "use run_in_background: true for longer runs."
 )
 MERGE = re.compile(COMMAND_START + r"gh\s+pr\s+merge\b([^;&|)\n]*)")
-MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
 REPO_FLAG = re.compile(r"(?:--repo[=\s]|-R\s*)(\S+)")
 AUTO_FLAG = re.compile(r"(?:^|\s)--auto(?:\s|=|$)")
 NO_CHECKS = re.compile(r"no required checks|no checks reported", re.I)

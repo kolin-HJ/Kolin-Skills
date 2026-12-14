@@ -248,7 +248,7 @@ Rules that keep it working on every machine:
 
 `apply` is safe to run again and again. If it replaces a real file, it saves the old one in `~/.kolin-skills/backup/`. Edits to existing files are live at once. A new, renamed or deleted skill or agent needs `apply`. In this clone, git hooks run `apply` after `pull`, `checkout` and `rebase`.
 
-Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `permissions` and `autoMode` in `~/.claude/settings.json`.
+An existing `~/.codex_personal` gets the same policy, agent definitions, rules and hook templates as `~/.codex`. Each home keeps its own unrelated hooks. Check hook trust in each client after changes. The installer leaves credentials, Codex `config.toml`, Cursor `mcp.json`, and Claude `permissions` and `autoMode` alone.
 
 </details>
 
@@ -287,7 +287,7 @@ Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `perm
 | `block-env-reads.py` | Claude Code, Codex, Antigravity | Blocks `.env` reads. `.env.example` stays readable |
 | `bash-guard.py` | Claude Code, Codex | Blocks Docker databases and polling loops (pointing to `wait-ready`), blocks `gh pr merge` and T3 MCP `pull_request_merge` until checks are green (kolin-HJ/hj-atlas may merge with none configured), keeps gate output unfiltered and summarizes standalone gate runs via `gate-run`, warns after 3 consecutive identical Bash failures, and queues heavy jobs into 3 shared slots |
 | `heavy-slot.py` | Claude Code, Codex (through `bash-guard`) | Gives each heavy job a slot and keeps the Mac awake while it runs |
-| `pr-proof.py` | Claude Code, Codex | After a PR is opened or marked ready (shell `gh pr` or T3 MCP `pull_request_create`/`update`), sends it back to draft if `## Verification` is missing, UI `.tsx`/`.jsx` changes lack `## Visual proof`, non-test diff exceeds 800 lines without `Allowed large-pr:`, or `diff-audit` finds a block. Warns on PR bodies over 2,500 chars. Release PRs and drafts are skipped |
+| `pr-proof.py` | Claude Code, Codex | Checks shell and T3 PRs against the local head. The shared CI validator requires a result or a reason for skipping. For JSX or TSX, label screenshots `390 px:` and `1440 px:` in Visual proof or explain the omission in Verification. Committed PNG headers are checked at the PR head. Open GitHub attachments to verify them manually. Missing proof, over 800 non-test lines without `Allowed large-pr:`, or a blocked diff sends the PR to draft. Drafts and releases are skipped. |
 | `lint-changed-lines.py` | Claude Code, Codex, Cursor | Lints the JS and TS lines the agent just changed on `Edit`/`Write` (prefers `oxlint` when configured; falls back to `eslint`) |
 | `compact-context.py` | Claude Code, Codex | Keeps the branch and changed files through context compaction |
 | `agent-default-model.py` | Claude Code | Blocks `Plan` (starts without policy), redirects `Interrogate` off `general-purpose` to read-only `senior-reviewer`, floors `senior-reviewer` at Opus, runs unpinned `Explore` on Sonnet, runs `poteto-agent`, `verifier`, `*-implementer`, `*-builder`, `*-verifier`, and T3 `delegate_task` builders (`implementation`, `research`, `test`) on Sonnet unless the brief has a `Model reason:` line, and warns at 4 review spawns (native or delegated) since my last message and blocks at 8 |

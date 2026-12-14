@@ -38,13 +38,17 @@ QUICK_CHECK_SECONDS = 30
 TEST_FILES_AT_ONCE = 6
 TEST_FILE_SECONDS = 300
 VENDOR_AGENTS = []
+CODEX_HOMES = [".codex"]
+if (HOME / ".codex_personal").is_dir() and (HOME / ".codex_personal").resolve() != (HOME / ".codex").resolve():
+    CODEX_HOMES.append(".codex_personal")
 WATCHED_HOMES = [
-    ".agents/skills", ".claude/skills", ".cursor/skills", ".codex/skills", ".grok/skills",
+    *(f"{home}/{folder}" for home in CODEX_HOMES for folder in ("skills", "agents", "prompts", "hooks")),
+    ".agents/skills", ".claude/skills", ".cursor/skills", ".grok/skills",
     ".gemini/config/skills",
-    ".claude/agents", ".codex/agents", ".cursor/agents", ".grok/agents", ".gemini/config/agents",
-    ".claude/commands", ".cursor/commands", ".grok/commands", ".codex/prompts",
+    ".claude/agents", ".cursor/agents", ".grok/agents", ".gemini/config/agents",
+    ".claude/commands", ".cursor/commands", ".grok/commands",
     ".claude/rules", ".cursor/rules", ".grok/rules", ".claude/output-styles",
-    ".claude/hooks", ".codex/hooks",
+    ".claude/hooks",
 ]
 OTHER_INSTALLERS = {
     "REA": ["reverse-engineer-anything"],
@@ -65,11 +69,11 @@ DROPPED_SKILLS = {
 PROFILES_JSON = REPO / "upstream/profiles.json"
 NPX_SKILL_LOCK = HOME / ".agents/.skill-lock.json"
 LINKS = {
-    "policy/AGENTS.md": [".codex/AGENTS.md", ".claude/CLAUDE.md", ".grok/AGENTS.md"],
-    "policy/compact-instructions.md": [".codex/compact-instructions.md"],
+    "policy/AGENTS.md": [*(f"{home}/AGENTS.md" for home in CODEX_HOMES), ".claude/CLAUDE.md", ".grok/AGENTS.md"],
+    "policy/compact-instructions.md": [f"{home}/compact-instructions.md" for home in CODEX_HOMES],
     "claude/statusline.sh": [".claude/statusline.sh"],
     "claude/output-styles/ste-visual.md": [".claude/output-styles/ste-visual.md"],
-    "codex/rules/agent-tools.rules": [".codex/rules/agent-tools.rules"],
+    "codex/rules/agent-tools.rules": [f"{home}/rules/agent-tools.rules" for home in CODEX_HOMES],
     "hooks/heavy-slot.py": [".kolin-skills/bin/heavy-slot.py"],
     "bin/kolin-skills": [".local/bin/kolin-skills"],
     "bin/context-audit": [".local/bin/context-audit"],
@@ -82,9 +86,9 @@ LINKS = {
     "bin/gate-run": [".local/bin/gate-run"],
 }
 MERGED_JSON = {
-    "claude/settings.json": ".claude/settings.json",
-    "codex/hooks.json": ".codex/hooks.json",
-    "cursor/hooks.json": ".cursor/hooks.json",
+    "claude/settings.json": [".claude/settings.json"],
+    "codex/hooks.json": [f"{home}/hooks.json" for home in CODEX_HOMES],
+    "cursor/hooks.json": [".cursor/hooks.json"],
 }
 RENDERED = {"cursor/agent-policy.mdc": ".cursor/rules/agent-policy.mdc"}
 READ_ONLY_EXECUTABLES = {"bin/agent-browser-guard": ".local/bin/agent-browser-guard"}
