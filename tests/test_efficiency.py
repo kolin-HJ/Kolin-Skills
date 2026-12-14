@@ -27,25 +27,33 @@ if sys.argv[2] == "dev":
     with socket.socket() as server:
         server.bind(("127.0.0.1", int(os.environ["PORT"])))
         server.listen()
-        signal.pause()
+        if os.environ["MODE"] == "stall":
+            server.accept()
+        else:
+            signal.pause()
 print(os.environ["TMPDIR"], flush=True)
+if os.environ["MODE"] == "stall":
+    signal.alarm(4)
+    signal.pause()
 if os.environ["MODE"] == "interrupt":
     os.kill(os.getppid(), signal.SIGTERM)
     signal.pause()
 sys.exit(7)
 """)
             tool.chmod(0o700)
-            for mode in ("fail", "interrupt"):
+            for mode in ("fail", "interrupt", "stall"):
                 with socket.socket() as sock:
                     sock.bind(("127.0.0.1", 0))
                     port = str(sock.getsockname()[1])
                 env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"], MODE=mode)
                 result = subprocess.run([str(WAIT_READY), "--port", "127.0.0.1:" + port,
-                                         "--timeout", "3", "--smoke", "npm"],
+                                         "--timeout", "1", "--smoke", "npm"],
                                         env=env, capture_output=True, text=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
                 if mode == "fail":
                     self.assertEqual(result.returncode, 7, result.stderr)
+                if mode == "stall":
+                    self.assertEqual(result.returncode, 124, result.stderr)
                 self.assertFalse(pathlib.Path(result.stdout.strip()).exists())
                 with socket.socket() as probe:
                     self.assertNotEqual(probe.connect_ex(("127.0.0.1", int(port))), 0)

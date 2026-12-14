@@ -21,7 +21,7 @@ At handoff stop only servers started for this task, confirm exit and remove only
 
 ## Managed verification
 
-For a repo with approved foreground `dev` and `smoke` scripts that honor HOST and PORT, use `wait-ready --port 127.0.0.1:4173 --smoke npm` on a fresh port. Inspect both scripts first. Both get a temporary directory via TMPDIR. Save evidence elsewhere. The wrapper stops both process groups and removes scratch on completion, readiness failure or normal interruption. Use plain readiness probes for shared services.
+For a repo with approved foreground `dev` and `smoke` scripts that honor HOST and PORT, use `wait-ready --port 127.0.0.1:4173 --smoke npm` on a fresh port. Inspect both scripts first. Both get a temporary directory via TMPDIR. Save evidence elsewhere. The timeout applies to each stage separately and defaults to 30 seconds. The wrapper stops both process groups and removes scratch on completion, readiness failure or normal interruption. Use plain readiness probes for shared services.
 
 ## One-page shape
 
