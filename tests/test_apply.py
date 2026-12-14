@@ -62,6 +62,44 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual((again.returncode, again.stdout), (0, "already in sync\n"))
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
+    def test_personal_codex_gets_the_same_guardrails_and_keeps_its_own_hooks(self):
+        home = self.home / ".codex_personal"
+        home.mkdir()
+        hook = {"matcher": "startup", "hooks": [{"type": "command", "command": "echo personal"}]}
+        (home / "hooks.json").write_text(json.dumps({"hooks": {"SessionStart": [hook]}}))
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        for name in ("AGENTS.md", "rules/agent-tools.rules", "agents/senior-reviewer.toml", "agents/poteto-agent.toml"):
+            self.assertEqual((home / name).read_bytes(), (self.home / ".codex" / name).read_bytes())
+        hooks = json.loads((home / "hooks.json").read_text())["hooks"]
+        self.assertIn(hook, hooks["SessionStart"])
+        self.assertIn("pr-proof.py", json.dumps(hooks["PostToolUse"]))
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
+        (home / "agents/senior-reviewer.toml").unlink()
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 1)
+
+    def test_only_retire_legacy_hook_links_to_the_managed_script(self):
+        hook = self.home / ".codex/hooks/compact-context.py"
+        hook.parent.mkdir(parents=True)
+        hook.symlink_to(self.repo / "hooks" / hook.name)
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 1)
+        self.assertEqual(os.readlink(hook), str(self.repo / "hooks" / hook.name))
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        self.assertFalse(hook.is_symlink())
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
+        hook.symlink_to(self.repo / "AGENTS.md")
+        self.run_cli("apply")
+        self.assertEqual(os.readlink(hook), str(self.repo / "AGENTS.md"))
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 1)
+
+    def test_combining_codex_homes_keeps_the_primary_agents(self):
+        personal = self.home / ".codex_personal"
+        personal.mkdir()
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        personal.rename(self.home / "saved-profile")
+        personal.symlink_to(self.home / ".codex")
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
+
     def test_foreign_hooks_and_settings_survive_while_managed_ones_are_replaced(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir(parents=True)

@@ -248,7 +248,7 @@ Rules that keep it working on every machine:
 
 `apply` is safe to run again and again. If it replaces a real file, it saves the old one in `~/.kolin-skills/backup/`. Edits to existing files are live at once. A new, renamed or deleted skill or agent needs `apply`. In this clone, git hooks run `apply` after `pull`, `checkout` and `rebase`.
 
-Not managed here: credentials, Codex `config.toml`, Cursor `mcp.json`, and `permissions` and `autoMode` in `~/.claude/settings.json`.
+An existing `~/.codex_personal` gets the same policy, agent definitions, rules and hook templates as `~/.codex`. Each home keeps its own unrelated hooks. Check hook trust in each client after changes. The installer leaves credentials, Codex `config.toml`, Cursor `mcp.json`, and Claude `permissions` and `autoMode` alone.
 
 </details>
 
