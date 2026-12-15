@@ -41,13 +41,14 @@ def main():
     audit_parser.add_argument("--days", type=int, default=30, help="outcome lookback window in days (default: 30)")
     audit_parser.add_argument("--json", dest="output_format", action="store_const", const="json", default="text", help="emit machine-readable JSON")
     replay = commands.add_parser("verify", help="discover, doctor, run, evidence or cleanup a repository behavior")
+    replay.add_argument("--intervention", action="count", default=0, help="count a human correction on this attempt")
     replay.add_argument("--baseline", help="trusted full Git SHA with frozen acceptance cases")
     replay.add_argument("action")
     replay.add_argument("target", nargs="?")
     commands.add_parser("install", help="first run on a machine: upstream, apply, check")
     args = parser.parse_args()
     if args.command == "verify":
-        return verify(args.action, args.target, args.baseline)
+        return verify(args.action, args.target, args.baseline, args.intervention)
     if args.command == "apply":
         return run_apply(args.check, args.quiet, args.adopt, args.if_wired)
     if args.command == "pull":

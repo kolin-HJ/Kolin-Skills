@@ -4,12 +4,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from kolin_skills.evidence import clean_head, digest
 from kolin_skills.helpers import REPO, without_git_repo_env
 
 MAP = ".kolin-verify.json"
-ACTIONS = {"accept", "discover", "doctor", "run", "evidence", "cleanup"}
+ACTIONS = {"outcomes", "accept", "discover", "doctor", "run", "evidence", "cleanup"}
 
 
 def strings(values):
@@ -82,7 +83,9 @@ def accept(name, baseline):
     return 0
 
 
-def verify(action, name, baseline):
+def verify(action, name, baseline, interventions):
+    if interventions and action != "run":
+        raise SystemExit("--intervention requires run.")
     if action == "accept":
         return accept(name, baseline)
     if baseline:
@@ -116,16 +119,28 @@ def verify(action, name, baseline):
         return 0
     head = clean_head()
     target = targets[name]
-    expected = {"head": head, "target": name, "contract": digest(target), "exit": 0}
+    scope = {"head": head, "target": name, "contract": digest(target)}
+    history = json.loads(path.read_text()) if path.is_file() else {}
+    if action == "outcomes":
+        print(json.dumps(history, indent=2))
+        return 0
+    matched = all(history.get(k) == v for k, v in scope.items())
     if action == "run":
-        path.unlink(missing_ok=True)
+        if not matched:
+            history = dict(scope, attempts=[], reported_interventions=0)
+        history["reported_interventions"] += interventions
+        attempt = {"exit": None}
+        history["attempts"].append(attempt)
+        save(path, history)
+        start = time.monotonic()
         status = exercise(root, target)
-        if status:
-            return status
+        attempt.update(seconds=round(time.monotonic() - start, 4), exit=status)
         if clean_head() != head:
             raise SystemExit("Revision changed during verification.")
-        save(path, expected)
-    if not path.is_file() or json.loads(path.read_text()) != expected:
+        save(path, history)
+        if status:
+            return status
+    elif not matched or not history.get("attempts") or history["attempts"][-1]["exit"] != 0:
         raise SystemExit(f"Run kolin-skills verify run {name} for this revision.")
     print(f"- Ran: `kolin-skills verify run {name}` exit 0 @ {head}")
     return 0

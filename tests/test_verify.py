@@ -65,3 +65,19 @@ class VerifyTests(unittest.TestCase):
         self.commit()
         self.verify("run", "demo")
         self.assertIn("Counterexample 1", self.verify("accept", "demo", "--baseline", base, status=1))
+
+    def test_outcomes_count_retries_and_reported_interventions_without_retaining_output(self):
+        self.feature.write_text("import os, sys\nprint('accepted private-output')\nsys.exit(int(os.getenv('DEMO_FAIL', '0')))\n")
+        self.commit()
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, DEMO_FAIL="1"):
+            self.verify("run", "demo", status=1)
+        self.verify("run", "demo", "--intervention")
+        summary = json.loads(self.verify("outcomes", "demo"))
+        self.assertEqual([attempt["exit"] for attempt in summary["attempts"]], [1, 0])
+        self.assertEqual(summary["reported_interventions"], 1)
+        self.assertNotIn("private-output", json.dumps(summary))
+        with patch.dict(os.environ, DEMO_FAIL="1"):
+            self.verify("run", "demo", status=1)
+        self.verify("evidence", "demo", status=1)
