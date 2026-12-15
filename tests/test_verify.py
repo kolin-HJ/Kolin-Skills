@@ -102,3 +102,46 @@ class VerifyTests(unittest.TestCase):
             entry.unlink()
             entry.symlink_to("/bin/echo")
             self.verify("observe", "demo", "--revision", revision, status=1)
+
+    def test_pr_body_picks_only_current_mapped_receipts(self):
+        self.feature.write_text("print('accepted twice')\n")
+        self.commit()
+        command = [CLI.with_name("pr-body"), "HEAD~1", "--feature", "Demo=feature.py"]
+        missing = subprocess.check_output(command, cwd=self.root, text=True)
+        self.assertIn("kolin-skills verify run demo", missing)
+        self.assertNotIn("exit 0 @", missing)
+        self.verify("run", "demo")
+        body = subprocess.check_output(command, cwd=self.root, text=True)
+        self.assertIn(f"- Ran: `kolin-skills verify run demo` exit 0 @ {self.git('rev-parse', 'HEAD')}", body)
+
+    def test_skipped_unittest_does_not_count_as_observed(self):
+        self.feature.write_text("import unittest\nclass Test(unittest.TestCase):\n    @unittest.skip('missing')\n    def test_required(self):\n        pass\n")
+        self.target["checks"] = [{"argv": ["python3", "-m", "unittest", "-v", "feature.py"], "expect": "test_required"}]
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.commit()
+        self.verify("run", "demo", status=1)
+
+    def test_nested_inspection_reads_the_root_map(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        validator = CLI.parents[1] / "skills/repo-standard/assets/check-pr-proof.mjs"
+        request = {"head": self.git("rev-parse", "HEAD"), "changedFiles": ["feature.py"],
+                   "body": "## Verification\n- Ran: `true` passed"}
+        result = subprocess.check_output(["node", validator, "--inspect"], input=json.dumps(request), text=True, cwd=nested)
+        self.assertEqual(json.loads(result)["required"], ["demo"])
+
+    def test_direct_checkout_command_is_not_installed_evidence(self):
+        tool = self.root / "dev"
+        tool.write_text("#!/bin/sh\necho healthy\n")
+        tool.chmod(0o755)
+        self.target["observe"] = {"argv": ["./dev"], "source": "dev", "expect": "healthy"}
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.commit()
+        self.verify("observe", "demo", "--revision", self.git("rev-parse", "HEAD"), status=1)
+
+    def test_active_run_prevents_cleanup_or_an_overlapping_writer(self):
+        import fcntl
+        with (self.root / ".git/kolin-verify-demo.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.verify("cleanup", "demo", status=1)
+            self.verify("run", "demo", status=1)

@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from kolin_skills.evidence import clean_head, verification_line
+from kolin_skills.verify import mapped_lines
 
 KINDS = ("code", "tests", "docs")
 OTHER = "Other"
@@ -134,15 +135,16 @@ def stats(files):
     return " · ".join(parts)
 
 
-def render(features):
+def render(features, head):
     files = [f for feature in features for f in feature.files]
     total = f"`{files_label(len(files))} · {delta(files)}{test_ratio(files)}`\n\n"
     summary = "".join(f"- **{feature.name}:** <what now behaves differently> `{stats(feature.files)}`\n"
                       for feature in features)
     validator = pathlib.Path(__file__).resolve().parents[1] / "skills/repo-standard/assets/check-pr-proof.mjs"
-    request = json.dumps({"body": "", "changedFiles": [f.path for f in files]})
+    request = json.dumps({"head": head, "body": "", "changedFiles": [f.path for f in files]})
     proof = subprocess.check_output(["node", str(validator), "--inspect"], input=request, text=True)
-    return HEAD + total + summary + "\n" + (VISUAL if json.loads(proof)["ui"] else "") + TAIL
+    report = json.loads(proof)
+    return HEAD + total + summary + "\n" + (VISUAL if report["ui"] else "") + TAIL, report["required"]
 
 
 def main():
@@ -162,10 +164,12 @@ def main():
     if not files:
         parser.error(f"no changes between {args.base} and HEAD")
     assigned = assign(files, args.feature, parser.error)
-    body = render(assigned)
-    if args.evidence:
+    body, required = render(assigned, audit.git("rev-parse", "HEAD").strip())
+    if args.evidence or required:
         head = clean_head()
-        lines = [verification_line(*pair, head) for pair in args.evidence]
+        lines = [verification_line(*pair, head) for pair in args.evidence or []]
+        if required:
+            lines.extend(mapped_lines(required, head))
         body = body.replace("- Ran: `<command>`, <result in a few words>", "\n".join(lines))
     sys.stdout.write(body)
     return 0

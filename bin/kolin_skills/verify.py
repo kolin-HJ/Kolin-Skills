@@ -1,3 +1,4 @@
+import fcntl
 import json
 import pathlib
 import re
@@ -35,6 +36,18 @@ def contracts(root):
     return data
 
 
+def observed(check, output):
+    argv, expect = check["argv"], check["expect"]
+    lines = [line.strip() for line in output.splitlines() if expect in line]
+    if argv[1:3] == ["-m", "unittest"]:
+        return any(line.startswith(expect + " ") and line.endswith("... ok") for line in lines)
+    if "--test" in argv:
+        return any(re.match(r"^(?:✔ |ok \d+ - )", line) and "# SKIP" not in line and "# TODO" not in line for line in lines)
+    if pathlib.Path(argv[0]).name == "vitest":
+        return any(line.startswith("✓") for line in lines)
+    return bool(lines)
+
+
 def exercise(root, target):
     for check in target["checks"]:
         result = subprocess.run(check["argv"], cwd=root, env=without_git_repo_env(),
@@ -42,7 +55,7 @@ def exercise(root, target):
         print(result.stdout, end="")
         if result.returncode:
             return result.returncode
-        if check["expect"] not in result.stdout:
+        if not observed(check, result.stdout):
             print(f"Missing expected result: {check['expect']}")
             return 1
     return 0
@@ -89,7 +102,10 @@ def installed_probe(target, head, revision):
         raise SystemExit("Choose an observable target with --revision matching this checkout.")
     if not strings(probe.get("argv")) or not strings([probe.get("expect"), probe.get("source")]):
         raise SystemExit("Expected an installed command, source and result.")
-    entry = shutil.which(probe["argv"][0])
+    command = probe["argv"][0]
+    if pathlib.Path(command).name != command:
+        raise SystemExit("Use the installed command name on PATH.")
+    entry = shutil.which(command)
     source = pathlib.Path(probe["source"]).resolve()
     if not entry or not source.is_relative_to(pathlib.Path.cwd()) or pathlib.Path(entry).resolve() != source:
         raise SystemExit("Installed command does not resolve to this checkout.")
@@ -130,28 +146,68 @@ def verify(args):
     if not name:
         raise SystemExit("Choose a verification target.")
     path = receipt(name)
+    with path.with_suffix(".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"Another verification owns {name}.") from None
+        return record(args, targets[name], path)
+
+
+def scope_for(name, target, head):
+    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True)
+    return {"repository": digest(common.strip()), "head": head, "target": name, "contract": digest(target)}
+
+
+def current(path, scope):
+    if not path.is_file():
+        return {}
+    try:
+        history = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise SystemExit("Unreadable verification receipt. Inspect before cleanup.") from None
+    if isinstance(history, dict) and all(history.get(k) == v for k, v in scope.items()):
+        return history
+    return {}
+
+
+def proof_line(name, history):
+    attempts = history.get("attempts")
+    if attempts and type(attempts[-1].get("exit")) is int and attempts[-1]["exit"] == 0:
+        return f"- Ran: `kolin-skills verify run {name}` exit 0 @ {history['head']}"
+    return None
+
+
+def mapped_lines(required, head):
+    targets = contracts(pathlib.Path.cwd())
+    for name in required:
+        history = current(receipt(name), scope_for(name, targets[name], head))
+        yield proof_line(name, history) or f"- TODO: kolin-skills verify run {name}"
+
+
+def record(args, target, path):
+    action, name = args.action, args.target
     if action == "cleanup":
         path.unlink(missing_ok=True)
         return 0
     head = clean_head()
-    target = targets[name]
-    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True)
-    scope = {"repository": digest(common.strip()), "head": head, "target": name, "contract": digest(target)}
-    history = json.loads(path.read_text()) if path.is_file() else {}
+    scope = scope_for(name, target, head)
+    history = current(path, scope)
     if action == "outcomes":
+        if not history:
+            raise SystemExit("No outcomes on this revision.")
         print(json.dumps(history, indent=2))
         return 0
-    matched = all(history.get(k) == v for k, v in scope.items())
     if action in {"run", "observe"}:
         suite = installed_probe(target, head, args.revision) if action == "observe" else target
-        if not matched:
+        if not history:
             history = dict(scope, attempts=[], reported_interventions=0)
-        history["reported_interventions"] += interventions
+        history["reported_interventions"] += args.intervention
         attempt = {"exit": None, "started": time.time()}
         history.setdefault("observations" if action == "observe" else "attempts", []).append(attempt)
         save(path, history)
         start = time.monotonic()
-        status = exercise(root, suite)
+        status = exercise(pathlib.Path.cwd(), suite)
         attempt.update(seconds=round(time.monotonic() - start, 4), exit=status)
         if clean_head() != head:
             raise SystemExit("Revision changed during verification.")
@@ -161,7 +217,8 @@ def verify(args):
         if action == "observe":
             print(f"Observed installed {name} at {head}")
             return 0
-    elif not matched or not history.get("attempts") or history["attempts"][-1]["exit"] != 0:
+    line = proof_line(name, history)
+    if not line:
         raise SystemExit(f"Run kolin-skills verify run {name} for this revision.")
-    print(f"- Ran: `kolin-skills verify run {name}` exit 0 @ {head}")
+    print(line)
     return 0

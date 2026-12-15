@@ -62,7 +62,7 @@ function successfulRun(line, head) {
 function contractsAt(head) {
   if (!/^[a-f0-9]{40,64}$/.test(head)) return {};
   const path = ".kolin-verify.json";
-  const tree = spawnSync("git", ["ls-tree", head, "--", path], { encoding: "utf8" });
+  const tree = spawnSync("git", ["ls-tree", "--full-tree", head, "--", path], { encoding: "utf8" });
   if (!tree.stdout) return {};
   return JSON.parse(execFileSync("git", ["show", head + ":" + path], { encoding: "utf8" }));
 }
