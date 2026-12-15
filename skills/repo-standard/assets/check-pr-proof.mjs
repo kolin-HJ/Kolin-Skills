@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const RUNNABLE_SOURCE = /^(apps\/web\/src|packages\/[^/]+\/src)\/(?!.*\.test\.ts$)/;
-const RAN_LINE = /^\s*[-*]?\s*Ran:\s*(?:`([^`]+)`,?\s+[^,\s]|[^`\s].*\s(?:ok|passed|failed|succeeded|exited)\b)/i;
+const RAN_LINE = /^\s*[-*]?\s*Ran:\s*`([^`]+)`,?\s+(.+?)\s*$/i;
+const SUCCESS = /^(?:ok|pass(?:ed)?|succeeded|all gates pass|[1-9]\d*(?:,\d{3})* passed(?:, 0 failed)?|exited 0|exit 0)$/i;
 const NOT_RUN_LINE = /^\s*[-*]?\s*Not run:\s*(.*)$/i;
 const NOT_RUN_REASON = /\S.*\b(because|since)\b.*\S/i;
 const APP_PROOF_COMMAND = /^\s*[-*]\s*Ran:\s*`pnpm -s verify [^`]*`/;
@@ -51,14 +52,11 @@ function visualProof(text, head, problems, notes) {
   if (images.some(shot => shot.source === "remote")) notes.push("Open the remote screenshots to confirm size and content. Only their links were checked.");
 }
 
-function failedRun(line) {
-  const match = /^\s*[-*]?\s*Ran:\s*(?:`[^`]+`,?\s*)?(.*)$/i.exec(line);
+function successfulRun(line, head) {
+  const match = RAN_LINE.exec(line);
   if (!match) return false;
-  const result = match[1].trim().replace(/\b0 failed\b/gi, "");
-  return /^(?:fail(?:ed|ure)?|error|timed out)\b/i.test(result)
-    || /\b[1-9]\d*\s+(?:failed|failures?|errors?)\b/i.test(result)
-    || /\bexit(?:ed)?(?: with)?(?: code| status)?[: ]+[-+]?[1-9]\d*\b/i.test(result)
-    || /\b(?:fail(?:ed|ure)?|timed out)\b(?:[.!,:]|$|\s+(?:on|in|with|at|after|because)\b)/i.test(result);
+  const result = match[2];
+  return SUCCESS.test(result) || (/^[a-f0-9]{40,64}$/.test(head) && result === "exit 0 @ " + head);
 }
 
 function inspectProof({ body, changedFiles, head = "HEAD" }) {
@@ -68,8 +66,8 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
   const problems = [];
   const notes = [];
   const allowed = [...text.matchAll(/^[ \t]*[-*]?[ \t]*Allowed ([\w-]+):[ \t]*\S/gm)].map(m => m[1]);
-  const ran = (lines ?? []).filter(line => RAN_LINE.test(line));
-  const commands = ran.map(line => RAN_LINE.exec(line)[1]).filter(Boolean);
+  const ran = (lines ?? []).filter(line => /^\s*[-*]?\s*Ran:/i.test(line));
+  const commands = ran.map(line => RAN_LINE.exec(line)?.[1]).filter(Boolean);
   const notRun = (lines ?? []).flatMap(line => NOT_RUN_LINE.exec(line)?.slice(1) ?? []);
   const ui = changedFiles.some(file => /\.(?:[jt]sx|css|scss|sass|less)$/i.test(file) && !/(?:\.test\.|\.spec\.|(?:^|\/)(?:tests?|__tests__)\/)/.test(file));
   const report = { problems, notes, commands, allowed, length: visible.length, ran, notRun, ui };
@@ -87,8 +85,8 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
       );
     }
   }
-  if (lines.some(failedRun)) {
-    problems.push("Verification reports a failed check. Fix and rerun it. Keep initial failures in a separate regression section.");
+  if (ran.some(line => !successfulRun(line, head))) {
+    problems.push("## Verification has a failed check, unknown result or stale revision. Rerun and use `command` passed. Put details on another line.");
   }
   if (ui && !notRun.some(reason => /^(?:visual proof|screenshots?)\b/i.test(reason) && NOT_RUN_REASON.test(reason))) {
     visualProof(text, head, problems, notes);

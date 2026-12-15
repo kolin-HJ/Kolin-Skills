@@ -87,6 +87,31 @@ class PrProofTests(unittest.TestCase):
         self.assertIn(reason, result.stderr)
         self.assertIn(f"pr ready {URL} --undo", self.gh_calls())
 
+    def test_generated_execution_evidence_matches_hook_and_pull_request_event(self):
+        self.change("a.txt", "next\n")
+        root = HOOK.parents[1]
+        receipt = self.bin / "receipt.json"
+        subprocess.run([root / "bin/gate-run", "--evidence", receipt, "--", "true"], cwd=self.repo, check=True)
+        body = subprocess.check_output([root / "bin/pr-body", "main", "--feature", "Demo=a.txt",
+                                        "--evidence", receipt, "true"], cwd=self.repo, text=True)
+        validator = root / "skills/repo-standard/assets/check-pr-proof.mjs"
+        event = self.bin / "event.json"
+        env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_EVENT_PATH=str(event))
+        for status in (0, 1):
+            if status:
+                self.change("a.txt", "later\n")
+            self.open_pr(body)
+            hook = self.run_hook()
+            if status:
+                self.assert_drafted(hook, "stale revision")
+            else:
+                self.assert_trusted(hook)
+            event.write_text(json.dumps({"pull_request": {"body": body,
+                "base": {"sha": git(self.repo, "rev-parse", "main")},
+                "head": {"sha": git(self.repo, "rev-parse", "HEAD")}}}))
+            result = subprocess.run(["node", validator], cwd=self.repo, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, status, result.stderr)
+
     def test_a_release_pr_carries_the_proof_of_its_merged_prs(self):
         self.change("a.txt", "next\n")
         self.open_pr("", headRefName="staging")
@@ -153,10 +178,10 @@ class PrProofTests(unittest.TestCase):
         self.open_pr("## Verification\n- Ran: npm test failed\n")
         self.assert_drafted(self.run_hook(), "failed check")
 
-    def test_plain_ran_and_not_run_lines_count_as_proof(self):
+    def test_unbulleted_ran_and_not_run_lines_count_as_proof(self):
         self.change("a.txt", "next\n")
         self.record("Bash", {"command": "pnpm check"})
-        for body in ("## Verification\nRan: pnpm check passed\n", "## Verification\n- Not run: browser, because there is no UI\n"):
+        for body in ("## Verification\nRan: `pnpm check` passed\n", "## Verification\n- Not run: browser, because there is no UI\n"):
             with self.subTest(body=body):
                 self.open_pr(body)
                 self.assert_trusted(self.run_hook())

@@ -44,6 +44,28 @@ class AuditTests(unittest.TestCase):
         path.write_text(content)
         return path
 
+    def test_python_cli_counts_scripts_and_subprocess_evidence(self):
+        root = self.make_dir()
+        self.write(root, "bin/tool", "#!/usr/bin/env -S python3 -I\nprint(1)\n")
+        self.write(root, "bin/data", "python3 is mentioned here")
+        self.write(root, "tests/test_cli.py", "import subprocess\nsubprocess.run(['bin/tool'], check=True)\n")
+        report = audit_repo(root)
+        self.assertEqual(report["pillars"]["1_codebase_shape"]["metrics"]["source_files"], 2)
+        testing = report["pillars"]["3_testing"]
+        self.assertTrue(testing["metrics"]["e2e_or_integration"])
+        self.assertNotIn("feature-flag", format_report(report))
+        self.assertIn("tests/test_cli.py", format_report(report))
+
+    def test_setup_script_and_git_fixture_do_not_hide_service_gaps(self):
+        root = self.make_dir()
+        self.write(root, "bin/setup", "#!/bin/sh\nexit 0\n")
+        self.write(root, "requirements.txt", "Flask==3.0.0\n")
+        self.write(root, "tests/test_setup.py", "import subprocess\nsubprocess.run(['git', 'init'], check=True)\n")
+        report = audit_repo(root)
+        self.assertFalse(report["pillars"]["3_testing"]["metrics"]["e2e_or_integration"])
+        self.assertIn("feature-flag", format_report(report))
+        self.assertNotIn("cli_exit_tests", report["pillars"]["5_runtime"]["metrics"])
+
     def test_bare_repo_reports_missing_across_all_seven_pillars(self):
         root = self.make_dir()
         report = audit_repo(root)
@@ -69,6 +91,7 @@ class AuditTests(unittest.TestCase):
         outcomes = report["outcomes"]
         self.assertEqual(outcomes["total_commits"], 3)
         self.assertEqual(outcomes["fix_commits"], 1)
+        self.assertIn("src/app.ts", format_report(report))
         self.assertEqual(outcomes["top_scopes"], [["auth", 1]])
         self.assertEqual(outcomes["non_fix_commits"], 2)
         self.assertEqual(outcomes["same_file_followup_7d"], 1)

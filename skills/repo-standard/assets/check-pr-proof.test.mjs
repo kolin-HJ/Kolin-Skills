@@ -23,7 +23,7 @@ test("an app change with a verify run passes", () => {
     "## Why",
     "x",
     "## Verification",
-    "- Ran: `pnpm -s verify goto /demand/demand-plan` 200, the placeholder row shows; evidence `.verify/evidence/demand-plan/placeholder.png`",
+    "- Ran: `pnpm -s verify goto /demand/demand-plan` passed\n  200, the placeholder row shows; evidence `.verify/evidence/demand-plan/placeholder.png`",
     "- Ran: `pnpm check` all gates pass",
   ].join("\n");
   assert.deepEqual(proofProblems({ body, changedFiles: APP_FILE }), []);
@@ -67,7 +67,7 @@ test("a script-only change accepts an explicit reason the check did not run", ()
 test("a script-only change can report a Ran line without a verify run", () => {
   const body = [
     "## Verification",
-    "- Ran: `node scripts/trust-curve.mjs --days 30` 41 PRs listed",
+    "- Ran: `node scripts/trust-curve.mjs --days 30` passed\n  41 PRs listed",
   ].join("\n");
   assert.deepEqual(proofProblems({ body, changedFiles: SCRIPT_FILE }), []);
 });
@@ -80,7 +80,7 @@ test("a test-only change under app source needs no verify run", () => {
 test("the word verify outside a verify command does not count as an app run", () => {
   const body = [
     "## Verification",
-    "- Ran: `pnpm check` and I will verify later",
+    "- Ran: `pnpm check` passed\n  and I will verify later",
     "- Not run: the browser, because verify needs database credentials",
   ].join("\n");
   assert.deepEqual(proofProblems({ body, changedFiles: APP_FILE }), [
@@ -113,11 +113,21 @@ test("stylesheet edits need viewport evidence while test fixtures do not", () =>
 });
 
 test("a failed final check blocks even with another passing command", () => {
-  for (const line of ["npm test failed on Linux", "npm test failed  ", "`npm test`, FAIL", "npm test FAIL", "npm test failed", "`npm test` failed", "`test` exited 2", "`test` 8 passed, 1 failed"]) {
+  for (const line of ["pytest 2 failed, 7 passed", "pytest failed but lint passed", "pytest not ok", "`test` 0 passed", "npm test failed on Linux", "npm test failed  ", "`npm test`, FAIL", "npm test FAIL", "npm test failed", "`npm test` failed", "`test` exited 2", "`test` 8 passed, 1 failed"]) {
     const body = "## Verification\n- Ran: `lint` passed\n- Ran: " + line;
     assert.match(proofProblems({ body, changedFiles: SCRIPT_FILE })[0], /failed check/);
   }
-  for (const line of ["`test` 8 passed, 0 failed", "`test failed` passed", "`test` exited 0", "`test` passed for failed payments"]) {
+  for (const line of ["`test` 8 passed, 0 failed", "`test failed` passed", "`test` exited 0", "`test` passed\n  for failed payments"]) {
     assert.deepEqual(proofProblems({ body: "## Verification\n- Ran: " + line, changedFiles: SCRIPT_FILE }), []);
   }
+});
+
+test("every reported result must establish success at the tested head", () => {
+  const head = "a".repeat(40);
+  const check = result => proofProblems({ head, changedFiles: SCRIPT_FILE,
+    body: "## Verification\n- Ran: `lint` passed\n- Ran: `test` " + result });
+  for (const result of ["returned 1", "pending", "aborted", "❌", "passed but aborted", "exit 0 @ " + "b".repeat(40)]) {
+    assert.ok(check(result).length, result);
+  }
+  assert.deepEqual(check("exit 0 @ " + head), []);
 });

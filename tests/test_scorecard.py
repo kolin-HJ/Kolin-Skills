@@ -10,11 +10,11 @@ FAST = "fix,a,abc1234,fast,accepted,proof/b,40,1,1,0,0,0,0,0,0,0,"
 
 
 class ScorecardTests(unittest.TestCase):
-    def score(self, *rows):
+    def score(self, *rows, flags=()):
         with tempfile.TemporaryDirectory() as home:
             path = pathlib.Path(home) / "runs.csv"
             path.write_text("\n".join((HEADER, *rows)) + "\n")
-            return subprocess.run([str(CLI), "--scorecard", str(path)], text=True, capture_output=True, timeout=10)
+            return subprocess.run([str(CLI), "--scorecard", str(path), *flags], text=True, capture_output=True, timeout=10)
 
     def test_matched_profiles_include_failure_spend_and_repeat_feedback(self):
         failed = BASE.replace(",a,", ",b,").replace("accepted", "failed").replace(",80,2,", ",20,4,")
@@ -27,6 +27,26 @@ class ScorecardTests(unittest.TestCase):
         self.assertIn("stale-claim", result.stdout)
         self.assertIn("hold fast", result.stdout)
         self.assertNotIn("proof/a", result.stdout)
+
+    def test_feedback_identifies_independent_evidence_without_printing_private_paths(self):
+        same = BASE.replace("abc1234", "changed")
+        self.assertNotIn("Propose", self.score(BASE, same).stdout)
+        report = self.score(BASE, same, BASE.replace(",a,", ",b,"))
+        self.assertIn("evidence rows 2, 4", report.stdout)
+        self.assertNotIn("proof/a", report.stdout)
+
+    def test_ablation_holds_more_interventions_and_unmatched_controls(self):
+        rows = [row.replace(",a,", f",{case},") for case in "abcde" for row in (BASE, FAST)]
+        args = ("--ablate", "review-size")
+        good = self.score(*rows, flags=args)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("review-size", good.stdout)
+        self.assertIn("trial fast", good.stdout)
+        self.assertIn("unmatched", self.score(*rows[:-1], flags=args).stdout)
+        rows[1] = FAST.replace(",1,0,0,0,0,", ",1,9,0,0,0,")
+        held = self.score(*rows, flags=args)
+        self.assertIn("more interventions", held.stdout)
+        self.assertNotIn("trial fast", held.stdout)
 
     def paired(self, last):
         paired = [row.replace(",a,", f",{case},") for case in "bcde" for row in (BASE, FAST)]

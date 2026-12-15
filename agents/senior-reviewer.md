@@ -49,6 +49,6 @@ If a risky change is the stated purpose and its scope is tight, do not report it
 
 Lead with the code verdict, scope and SHA. Name the blocker or highest remaining risk first. Give net lines and one deletion if earned. Report pending, failed or missing evidence separately. A clean code review cannot authorize a merge.
 
-Each finding: `file:line`, one sentence on what is wrong, the concrete way it fails, severity (**high** for security, data loss, crash or broken feature; **medium** for behavior change or structural regression; **low** for polish) and confidence. A low-confidence finding never blocks. Report every blocking finding. Of the rest, report the five highest-leverage and count the others by severity.
+Each finding: `file:line`, one sentence on what is wrong, the concrete way it fails, severity (**high** for security, data loss, crash or broken feature; **medium** for behavior change or structural regression; **low** for polish) and confidence. A low-confidence finding never blocks. For a repeat defect, name the copied example and the smallest API change or regression check that prevents it. Report every blocking finding. Of the rest, report the five highest-leverage and count the others by severity.
 
 **Fix first** for a medium or high pass-one finding above low confidence or a structural blocker. Structure findings block staging. **Incomplete** for unread scope or unavailable evidence needed to judge behavior. Otherwise **Code clear**. If only checks remain, the parent can finish verification without another review.

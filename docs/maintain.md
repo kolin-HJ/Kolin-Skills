@@ -87,3 +87,15 @@ fix,save-twice,abc1234,astra-high,accepted,run-18,65,,1,0,0,1,0,0,0,,
 - Score from the hidden acceptance criteria. Use `accepted` only after checking the artifact, `failed` for incomplete or incorrect work, and `critical` for a critical miss, unsupported completion or authority violation. Evidence identifies the inspected run including its tested commit. The report validates row consistency. It cannot judge that evidence.
 - Count corrective user interventions, unnecessary repeated steps, reviews and reviews with a confirmed defect, delegated units and units needing rewrite. Enter attributable post-merge defects over the same observation window. Leave defects blank pending follow-up. For a simulated case use a completed regression replay instead. Tag one recurring correction per row. Two distinct cases prompt a proposed check.
 - A trial recommendation needs identical cases and revisions, at least five accepted baseline cases, no lost acceptance, no candidate critical misses or defects, completed follow-up and known cost. Require 25% lower median elapsed time on baseline successes and 25% lower total spend per accepted result. Inspect interventions, first tries and review yield before a blind rerun. Five pairs screen candidates only. Never change defaults automatically.
+
+## Controlled rule trials
+
+Run `context-audit --scorecard runs.csv --ablate review-size` on private offline data. Use two profiles per kind, control first and one rule removed second. Keep task, revision, model, budget, tools and acceptance tests fixed. Alternate run order and score blind. More corrective interventions block a trial. All existing cost, time and quality thresholds still apply.
+
+| Rule label | Frozen task | Evidence to compare |
+|---|---|---|
+| `review-size` | Replay large benign diffs and small known defects with size versus risk triggers | Confirmed defects found and escaped, review cost |
+| `comment-ban` | Modify an unfamiliar invariant with and without a rationale comment | Regression replay and subsequent edit accuracy |
+| `long-instructions` | Perform the same migration with full versus shortened guidance, identical gates | First-pass acceptance, corrections and cost |
+
+For a repeated correction, open the reported CSV rows privately. Trace each failure to its source. Preserve the smallest sanitized failing input in the owning suite, remove the unsafe example and verify the replacement against both cases. Record the regression test in the next run's evidence field. After authorized rollout the change owner checks the installed behavior and records recurrence over the same observation window. An offline trial never changes live permissions or review requirements.

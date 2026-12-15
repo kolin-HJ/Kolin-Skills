@@ -28,4 +28,4 @@ This repo is the source of truth for Kolin's agent setup on every machine: the g
 
 ## Gate
 
-`kolin-skills check` is the gate. It runs at pre-push and in Linux CI (which skips home drift and vendored skills), and pre-commit runs `check --files` (the 1,000-line limit). Each failure prints its fix. Run it before you call work done.
+`kolin-skills check` is the gate. It runs at pre-push and in Linux CI (which skips home drift and vendored skills), and pre-commit runs `check --files` (file and instruction limits, skill loading and references, hook commands and template paths). Each failure prints its fix. Run it before you call work done.

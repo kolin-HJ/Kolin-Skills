@@ -42,12 +42,12 @@ Detailed audit prompts, deterministic tools, risk-vs-cost rubrics and acceptance
 
 **Convention-to-check loop:**
 1. Pull every recurring review comment and `AGENTS.md` coding convention.
-2. Encode it as a type, banned-import rule, `ast-grep` rule, or ratchet check whose error message states the exact fix.
+2. Follow the cleanup and enforcement sequence in [engineering constraints](engineering.md).
 3. Delete the prose rule once CI enforces it.
 
 **Acceptance criteria:**
 - Formatter, type-aware linter, strict typecheck, circular-dep, import-boundary and unused-export checks all run in one local command and in CI.
-- Baseline ratchet file tracks legacy debt (`any`, casts, banned APIs, >1,000-line files) and CI fails on any increase.
+- A full scan finds zero violations of each new rule. Replay a failing fixture to prove the gate catches recurrence.
 - Zero blocking complexity/metric gates (metric gates report only).
 
 ---
@@ -151,7 +151,7 @@ Detailed audit prompts, deterministic tools, risk-vs-cost rubrics and acceptance
 
 | Disposition | When to pick it | Action |
 |---|---|---|
-| **Delete** | Stale, contradicted by code (`file:line`), duplicated in another file, or unused for 30+ days (`context-audit`) | Remove immediately |
+| **Delete** | Contradicted by code, superseded by a check or redundant with an authoritative source | Cite the replacement. Test uncertain rules on matched cases. Preserve rare safeguards |
 | **Convert to check** | Mechanical or pattern-checkable (imports, naming, file size, banned APIs, PR format, forbidden git commands, secret reads, model pins) | Move into linter, typecheck, hook, or CI test with the fix in the error message; delete the prose |
 | **Keep as judgment** | Genuinely requires taste, tradeoff analysis, product intent, or architecture design (one-page shape, cut list, readability ties, risk framing) | Keep short, sharp and budget-capped (`AGENTS.md` <1,500 words; global policy ≤2 KB) |
 

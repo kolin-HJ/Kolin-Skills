@@ -9,6 +9,8 @@ import pathlib
 import subprocess
 import sys
 
+from kolin_skills.evidence import clean_head, verification_line
+
 KINDS = ("code", "tests", "docs")
 OTHER = "Other"
 
@@ -150,6 +152,8 @@ def main():
     parser.add_argument("--feature", action="append", required=True, type=feature_arg, metavar="NAME=PATH[,PATH...]",
                         help="Name a feature and its files, once per feature. A PATH ending in / takes the whole folder. "
                              f"Files no feature names go under {OTHER}.")
+    parser.add_argument("--evidence", nargs=2, action="append", metavar=("FILE", "PUBLIC_COMMAND"),
+                        help="Include a successful gate-run from this revision. Use only public commands.")
     args = parser.parse_args()
     audit = load_audit()
     os.chdir(audit.git("rev-parse", "--show-toplevel").strip())
@@ -158,7 +162,12 @@ def main():
     if not files:
         parser.error(f"no changes between {args.base} and HEAD")
     assigned = assign(files, args.feature, parser.error)
-    sys.stdout.write(render(assigned))
+    body = render(assigned)
+    if args.evidence:
+        head = clean_head()
+        lines = [verification_line(*pair, head) for pair in args.evidence]
+        body = body.replace("- Ran: `<command>`, <result in a few words>", "\n".join(lines))
+    sys.stdout.write(body)
     return 0
 
 

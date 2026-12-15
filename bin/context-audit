@@ -731,15 +731,18 @@ def main():
     mode.add_argument("--window", nargs=2, type=calendar_date, metavar=("START", "END"), help="report sessions by inclusive UTC start dates")
     mode.add_argument("--scorecard", type=pathlib.Path, metavar="CSV", help="compare measured task outcomes by profile and task kind")
     mode.add_argument("--codex", nargs=2, type=calendar_date, metavar=("START", "END"), help="report Codex usage by inclusive UTC response dates across both homes")
+    parser.add_argument("--ablate", metavar="RULE", help="with --scorecard, compare a control and one rule removed")
     parser.add_argument("--thread", help="with --codex, restrict to one local Codex thread and its descendants")
     parser.add_argument("--top", type=int, default=10, help="with --window, number of top sessions (default 10)")
     parser.add_argument("--days", type=int, default=PR_DAYS, help=f"with --pr, how far back to read transcripts (default {PR_DAYS})")
     args = parser.parse_args()
     if args.thread is not None and not args.codex:
         parser.error("--thread requires --codex START END")
+    if args.ablate is not None and not args.scorecard:
+        parser.error("--ablate requires --scorecard CSV")
     if args.scorecard:
         from kolin_skills.scorecard import scorecard
-        return scorecard(args.scorecard)
+        return scorecard(args.scorecard, args.ablate)
     if args.codex:
         if args.codex[0] > args.codex[1]:
             parser.error("--codex needs ordered dates")
