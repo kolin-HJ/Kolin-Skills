@@ -59,7 +59,15 @@ function successfulRun(line, head) {
   return SUCCESS.test(result) || (/^[a-f0-9]{40,64}$/.test(head) && result === "exit 0 @ " + head);
 }
 
-function inspectProof({ body, changedFiles, head = "HEAD" }) {
+function contractsAt(head) {
+  if (!/^[a-f0-9]{40,64}$/.test(head)) return {};
+  const path = ".kolin-verify.json";
+  const tree = spawnSync("git", ["ls-tree", head, "--", path], { encoding: "utf8" });
+  if (!tree.stdout) return {};
+  return JSON.parse(execFileSync("git", ["show", head + ":" + path], { encoding: "utf8" }));
+}
+
+function inspectProof({ body, changedFiles, head = "HEAD", contracts = contractsAt(head) }) {
   const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
   const text = visible.split(/\r?\n/).filter(line => !UNFILLED.test(line)).join("\n");
   const lines = section(text, "Verification");
@@ -70,7 +78,9 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
   const commands = ran.map(line => RAN_LINE.exec(line)?.[1]).filter(Boolean);
   const notRun = (lines ?? []).flatMap(line => NOT_RUN_LINE.exec(line)?.slice(1) ?? []);
   const ui = changedFiles.some(file => /\.(?:[jt]sx|css|scss|sass|less)$/i.test(file) && !/(?:\.test\.|\.spec\.|(?:^|\/)(?:tests?|__tests__)\/)/.test(file));
-  const report = { problems, notes, commands, allowed, length: visible.length, ran, notRun, ui };
+  const required = Object.keys(contracts).filter(name => contracts[name].paths.some(path =>
+    changedFiles.some(file => path.endsWith("/") ? file.startsWith(path) : file === path)));
+  const report = { required, problems, notes, commands, allowed, length: visible.length, ran, notRun, ui };
   if (lines === null) {
     problems.push("the PR body has no ## Verification section");
     return report;
@@ -87,6 +97,12 @@ function inspectProof({ body, changedFiles, head = "HEAD" }) {
   }
   if (ran.some(line => !successfulRun(line, head))) {
     problems.push("## Verification has a failed check, unknown result or stale revision. Rerun and use `command` passed. Put details on another line.");
+  }
+  for (const name of required) {
+    const command = "kolin-skills verify run " + name;
+    if (!ran.some(line => line.trim() === "- Ran: `" + command + "` exit 0 @ " + head)) {
+      problems.push("Missing behavior proof. Run " + command + " and include its verification line.");
+    }
   }
   if (ui && !notRun.some(reason => /^(?:visual proof|screenshots?)\b/i.test(reason) && NOT_RUN_REASON.test(reason))) {
     visualProof(text, head, problems, notes);

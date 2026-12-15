@@ -1,0 +1,25 @@
+{
+  "pr-proof": {
+    "paths": ["bin/gate-run", "bin/pr-body", "bin/kolin_skills/evidence.py", "hooks/pr-proof.py", "skills/repo-standard/assets/check-pr-proof.mjs"],
+    "checks": [
+      {"argv": ["python3", "-m", "unittest", "-v", "tests/test_pr_body.py", "tests/test_pr_proof.py"], "expect": "test_generated_execution_evidence_matches_hook_and_pull_request_event"},
+      {"argv": ["node", "--test", "skills/repo-standard/assets/check-pr-proof.test.mjs"], "expect": "mapped changes require every named behavior"}
+    ]
+  },
+  "install": {
+    "paths": ["bin/kolin_skills/apply.py", "bin/kolin_skills/helpers.py", "policy/"],
+    "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_apply.py"], "expect": "test_generated_settings_remain_stable_across_repeated_apply"}]
+  },
+  "smoke": {
+    "paths": ["bin/wait-ready"],
+    "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests.test_efficiency.WaitReadyTests"], "expect": "test_generated_smoke_outcomes_release_ports_and_scratch"}]
+  },
+  "audit": {
+    "paths": ["bin/kolin_skills/audit.py"],
+    "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_audit.py"], "expect": "test_setup_script_and_git_fixture_do_not_hide_service_gaps"}]
+  },
+  "scorecard": {
+    "paths": ["bin/context-audit", "bin/kolin_skills/scorecard.py"],
+    "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_scorecard.py"], "expect": "test_ablation_holds_more_interventions_and_unmatched_controls"}]
+  }
+}
