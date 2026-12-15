@@ -3,7 +3,7 @@
     "paths": ["bin/gate-run", "bin/pr-body", "bin/kolin_skills/evidence.py", "hooks/pr-proof.py", "skills/repo-standard/assets/check-pr-proof.mjs"],
     "checks": [
       {"argv": ["python3", "-m", "unittest", "-v", "tests/test_pr_body.py", "tests/test_pr_proof.py"], "expect": "test_generated_execution_evidence_matches_hook_and_pull_request_event"},
-      {"argv": ["node", "--test", "skills/repo-standard/assets/check-pr-proof.test.mjs"], "expect": "mapped changes require every named behavior"}
+      {"argv": ["node", "--test", "skills/repo-standard/assets/check-pr-proof.test.mjs"], "expect": "mapped changes require every named behavior on the tested revision"}
     ]
   },
   "install": {
@@ -14,8 +14,8 @@
   "smoke": {
     "paths": ["bin/wait-ready"],
     "accept": [
-      {"argv": ["bin/wait-ready", "--pid-exit", "0"], "exit": 2, "output": "wait-ready: --pid-exit must be a positive integer, got 0"},
-      {"argv": ["bin/wait-ready", "--file", "README.md", "--timeout", "0"], "exit": 2, "output": "wait-ready: --timeout and --interval must be positive"}
+      {"argv": ["bin/wait-ready", "--pid-exit", "0"], "exit": 2, "output": "wait-ready: --pid-exit must be a positive integer, got 0\n"},
+      {"argv": ["bin/wait-ready", "--file", "README.md", "--timeout", "0"], "exit": 2, "output": "wait-ready: --timeout and --interval must be positive\n"}
     ],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests.test_efficiency.WaitReadyTests"], "expect": "test_generated_smoke_outcomes_release_ports_and_scratch"}]
   },
@@ -33,7 +33,7 @@
   },
   "state-model": {
     "paths": ["templates/state-machine/"],
-    "checks": [{"argv": ["node", "--test", "templates/state-machine/transition.test.ts"], "expect": "all reachable states"}]
+    "checks": [{"argv": ["node", "--test", "templates/state-machine/transition.test.ts"], "expect": "all reachable states respect ownership and emit effects only for accepted events"}]
   },
   "verification": {
     "paths": [".kolin-verify.json", "bin/kolin_skills/verify.py", "bin/kolin_skills/cli.py"],

@@ -42,9 +42,11 @@ def observed(check, output):
     if argv[1:3] == ["-m", "unittest"]:
         return any(line.startswith(expect + " ") and line.endswith("... ok") for line in lines)
     if "--test" in argv:
-        return any(re.match(r"^(?:✔ |ok \d+ - )", line) and "# SKIP" not in line and "# TODO" not in line for line in lines)
+        pattern = rf"(?:✔ {re.escape(expect)}(?: \([\d.]+ms\))?|ok \d+ - {re.escape(expect)})"
+        return any(re.fullmatch(pattern, line) for line in lines)
     if pathlib.Path(argv[0]).name == "vitest":
-        return any(line.startswith("✓") for line in lines)
+        pattern = rf"✓ (?:.* > )?{re.escape(expect)}(?: [\d.]+m?s)?"
+        return any(re.fullmatch(pattern, line) for line in lines)
     return bool(lines)
 
 
@@ -86,8 +88,8 @@ def accept(name, baseline):
         if not isinstance(case, dict) or not strings(case.get("argv")) or type(case.get("exit")) is not int or not isinstance(case.get("output"), str):
             raise SystemExit("Malformed acceptance case.")
         result = subprocess.run(case["argv"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, env=without_git_repo_env(), timeout=60)
-        if result.returncode != case["exit"] or result.stdout.rstrip("\n") != case["output"]:
+                                env=without_git_repo_env(), timeout=60)
+        if result.returncode != case["exit"] or result.stdout != case["output"].encode():
             print(f"Counterexample {index} for {name} at {head} against {baseline}. Exit {result.returncode}, expected {case['exit']}.")
             return 1
     if clean_head() != head:

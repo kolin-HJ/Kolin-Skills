@@ -1,10 +1,15 @@
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
 CLI = pathlib.Path(__file__).resolve().parents[1] / "bin/kolin-skills"
+
+
+sys.path.insert(0, str(CLI.parent))
+from kolin_skills.verify import observed
 
 
 class VerifyTests(unittest.TestCase):
@@ -55,11 +60,14 @@ class VerifyTests(unittest.TestCase):
         self.verify("doctor", status=1)
 
     def test_acceptance_uses_a_frozen_outcome_even_if_current_checks_agree_with_a_bug(self):
-        self.target["accept"] = [{"argv": ["python3", "feature.py"], "exit": 0, "output": "accepted"}]
+        self.target["accept"] = [{"argv": ["python3", "feature.py"], "exit": 0, "output": "accepted\n"}]
         self.map.write_text(json.dumps({"demo": self.target}))
         self.commit()
         base = self.git("rev-parse", "HEAD")
         self.verify("accept", "demo", "--baseline", base)
+        self.feature.write_text("print('accepted'); print()\n")
+        self.commit()
+        self.verify("accept", "demo", "--baseline", base, status=1)
         self.feature.write_text("print('wrong')\n")
         self.map.write_text(self.map.read_text().replace("accepted", "wrong"))
         self.commit()
@@ -113,6 +121,17 @@ class VerifyTests(unittest.TestCase):
         self.verify("run", "demo")
         body = subprocess.check_output(command, cwd=self.root, text=True)
         self.assertIn(f"- Ran: `kolin-skills verify run demo` exit 0 @ {self.git('rev-parse', 'HEAD')}", body)
+
+    def test_named_results_reject_passing_neighbors_of_skipped_tests(self):
+        for argv, skipped, passed, duration in [
+            (["node", "--test"], "ok 1 - save item # SKIP", "ok 2 - ", ""),
+            (["node", "--test"], "﹣ save item", "✔ ", " (2.4ms)"),
+            (["vitest"], "↓ save item", "✓ suite > ", " 2ms"),
+        ]:
+            check = {"argv": argv, "expect": "save item"}
+            with self.subTest(passed=passed):
+                self.assertFalse(observed(check, f"{skipped}\n{passed}save item draft{duration}"))
+                self.assertTrue(observed(check, f"{passed}save item{duration}"))
 
     def test_skipped_unittest_does_not_count_as_observed(self):
         self.feature.write_text("import unittest\nclass Test(unittest.TestCase):\n    @unittest.skip('missing')\n    def test_required(self):\n        pass\n")
