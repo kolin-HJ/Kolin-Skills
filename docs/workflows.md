@@ -72,3 +72,16 @@ Run `kolin-skills verify` with one target. Capture verbose output with the teste
 | `pr-proof` | Execute a gate in a temporary Git repo, generate its body and exercise the hook and CI event. Both reject the same proof after a new commit. |
 | `install` | Apply generated settings twice in a temporary home. Foreign hooks and settings survive and the second pass is unchanged. |
 | `smoke` | Start a loopback fixture, reach readiness, then complete, interrupt or time out. Check the exit code, released port and removed scratch path. |
+
+## Project verification
+
+Use `kolin-skills verify discover` from the project root. The short replay names above always use the installed toolkit. The commands below use the current project's [verification map](../.kolin-verify.json). Review its commands before running them. Discovery and PR generation never launch project checks.
+
+1. Choose the changed behavior and the observable result. Each map entry names exact repository paths or directory prefixes ending in a slash. Every matching target applies. Run `kolin-skills verify doctor TARGET` to check executable availability.
+2. Commit the candidate on a work branch. Use `kolin-skills verify run TARGET` on a clean checkout. The command must succeed and produce the expected output. For verbose unittest, Node test and Vitest, select a named passing test. Keep checks safe for local use and output free of secrets.
+3. For independent acceptance, freeze input, exit status and exact output in the trusted baseline before implementation. Run `kolin-skills verify accept smoke --baseline FULL_SHA`. A mismatch identifies the first counterexample. Review its input against the original request. Sensitive and irreversible work still requires independent judgment.
+4. `kolin-skills verify evidence TARGET` returns the line for the current revision. `pr-body` includes it automatically or lists missing runs. The PR validator checks declarations against mapped paths. A manually edited body cannot authenticate execution. Keep the actual artifacts.
+5. After a separately authorized local install, use `kolin-skills verify observe install --revision FULL_SHA` in the wired checkout. It checks the installed executable's source and the observed result. Repeat after recovery. A failed observation leaves rollout unverified.
+6. Export `kolin-skills verify outcomes TARGET` outside the repository before changing commits. Timing and exits are automatic. Repeat `--intervention` on a run for each manual correction. Zero reported corrections can mean missing reports. Preserve evidence before using `kolin-skills verify cleanup TARGET` to remove the target's local receipt.
+
+The [state model](../templates/state-machine/state.ts) expects a fresh operation ID on every submission. Late completions for other IDs leave the pending operation unchanged. The executable model covers two IDs, seven reachable states and seven event variants. It cannot prove the caller generates fresh IDs.
