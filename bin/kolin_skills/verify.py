@@ -9,7 +9,7 @@ from kolin_skills.evidence import clean_head, digest
 from kolin_skills.helpers import REPO, without_git_repo_env
 
 MAP = ".kolin-verify.json"
-ACTIONS = {"discover", "doctor", "run", "evidence", "cleanup"}
+ACTIONS = {"accept", "discover", "doctor", "run", "evidence", "cleanup"}
 
 
 def strings(values):
@@ -58,7 +58,35 @@ def save(path, record):
     pathlib.Path(temp.name).replace(path)
 
 
-def verify(action, name):
+def accept(name, baseline):
+    if not name or not baseline or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", baseline):
+        raise SystemExit("Acceptance requires a target and --baseline TRUSTED_SHA.")
+    head = clean_head()
+    frozen = subprocess.run(["git", "show", f"{baseline}:{MAP}"], capture_output=True, text=True)
+    if frozen.returncode:
+        raise SystemExit("No verification map at the selected revision.")
+    cases = json.loads(frozen.stdout).get(name, {}).get("accept")
+    if not isinstance(cases, list) or not cases:
+        raise SystemExit("No frozen acceptance cases for this target.")
+    for index, case in enumerate(cases, 1):
+        if not isinstance(case, dict) or not strings(case.get("argv")) or type(case.get("exit")) is not int or not isinstance(case.get("output"), str):
+            raise SystemExit("Malformed acceptance case.")
+        result = subprocess.run(case["argv"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, env=without_git_repo_env(), timeout=60)
+        if result.returncode != case["exit"] or result.stdout.rstrip("\n") != case["output"]:
+            print(f"Counterexample {index} for {name} at {head} against {baseline}. Exit {result.returncode}, expected {case['exit']}.")
+            return 1
+    if clean_head() != head:
+        raise SystemExit("Revision changed during acceptance.")
+    print(f"Accepted {len(cases)} cases for {name} at {head} against {baseline}")
+    return 0
+
+
+def verify(action, name, baseline):
+    if action == "accept":
+        return accept(name, baseline)
+    if baseline:
+        raise SystemExit("--baseline requires accept.")
     legacy = action not in ACTIONS
     root = REPO if legacy else pathlib.Path.cwd()
     targets = contracts(root)

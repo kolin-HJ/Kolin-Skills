@@ -53,3 +53,15 @@ class VerifyTests(unittest.TestCase):
         self.map.write_text(json.dumps({"demo": self.target}))
         self.verify("discover")
         self.verify("doctor", status=1)
+
+    def test_acceptance_uses_a_frozen_outcome_even_if_current_checks_agree_with_a_bug(self):
+        self.target["accept"] = [{"argv": ["python3", "feature.py"], "exit": 0, "output": "accepted"}]
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.commit()
+        base = self.git("rev-parse", "HEAD")
+        self.verify("accept", "demo", "--baseline", base)
+        self.feature.write_text("print('wrong')\n")
+        self.map.write_text(self.map.read_text().replace("accepted", "wrong"))
+        self.commit()
+        self.verify("run", "demo")
+        self.assertIn("Counterexample 1", self.verify("accept", "demo", "--baseline", base, status=1))
