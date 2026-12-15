@@ -146,7 +146,7 @@ def build_snapshot(root):
                 scripts = parsed["scripts"]
             if isinstance(parsed.get("engines"), dict) and parsed["engines"]:
                 has_engines = True
-        elif rel == "pyproject.toml" or rel.endswith("/pyproject.toml"):
+        elif pathlib.PurePosixPath(rel).name in {"pyproject.toml", "requirements.txt"}:
             text = safe_text(root / rel).lower()
             for tool in PY_TOOLS:
                 if tool in text:
@@ -339,26 +339,32 @@ def audit_static(snap):
     }
 
 
-def subprocess_probe(src):
+def subprocess_probe(src, tools):
     try:
         tree = ast.parse(src.text)
     except (SyntaxError, ValueError):
         return None
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
-            if node.func.value.id == "subprocess" and node.func.attr in {"run", "Popen", "check_output", "check_call"}:
-                return f"{src.rel}:{node.lineno}"
+        if not isinstance(node, ast.Call) or not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
+            continue
+        if ast.unparse(node.func) not in {"subprocess.run", "subprocess.Popen", "subprocess.check_call", "subprocess.check_output"}:
+            continue
+        args = node.args[0].elts
+        if not args:
+            continue
+        executable = args[1] if len(args) > 1 and ast.unparse(args[0]) in {"sys.executable", "'python3'"} else args[0]
+        if any(isinstance(part, ast.Constant) and part.value in tools for part in ast.walk(executable)):
+            return f"{src.rel}:{node.lineno}"
     return None
 
 
-def audit_testing(snap):
+def audit_testing(snap, probes):
     active_sources = [src for src in snap.sources if not src.is_template]
     test_files = [src for src in active_sources if src.is_test]
     non_test = [src for src in active_sources if not src.is_test]
     skipped = sum(len(SKIPPED_TEST.findall(src.text)) for src in test_files)
     sleeps = sum(len(SLEEP_CALL.findall(src.text)) for src in test_files)
-    probes = [hit for src in test_files if src.suffix == ".py" and (hit := subprocess_probe(src))]
-    e2e = bool(probes and snap.cli_tools) or bool(snap.deps & {"@playwright/test", "playwright", "cypress"}) or any(
+    e2e = bool(probes) or bool(snap.deps & {"@playwright/test", "playwright", "cypress"}) or any(
         re.search(r"(^|/)(e2e|supabase/tests|tests/e2e|tests/integration)/", rel) for rel in snap.non_template_rels
     )
     contract = bool(snap.deps & {"msw", "@pact-foundation/pact"}) or any(
@@ -424,7 +430,13 @@ def audit_formal(snap):
     }
 
 
-def audit_runtime(snap):
+def audit_runtime(snap, probes):
+    web = snap.deps.intersection({"django", "flask", "fastapi", "express", "next"}) or any(
+        p.endswith((".tsx", ".jsx")) for p in snap.non_template_rels
+    )
+    if probes and not snap.scripts and not web:
+        return {"status": "partial", "metrics": {"cli_probes": len(probes)},
+                "gaps": ["replay CLI paths to verify exit status, output and cleanup"]}
     observability = bool(snap.deps & {
         "@opentelemetry/api", "@opentelemetry/sdk-node", "opentelemetry",
         "@sentry/node", "@sentry/nextjs", "sentry", "pino", "winston", "structlog",
@@ -437,11 +449,6 @@ def audit_runtime(snap):
         if not src.is_template and not src.is_test and INVARIANT_CALL.search(src.text)
     )
     gaps = []
-    if snap.cli_tools and not snap.scripts and not any(p.endswith((".tsx", ".jsx")) for p in snap.non_template_rels) and not snap.deps.intersection({"django", "flask", "fastapi", "express", "next"}):
-        probes = [src for src in snap.sources if src.is_test and re.search(r"\b(returncode|CalledProcessError|check=True)\b", src.text)]
-        return {"status": "partial" if probes else "missing",
-                "metrics": {"cli_exit_tests": len(probes)},
-                "gaps": ["replay CLI paths to verify exit status, output and cleanup"] if probes else ["no CLI exit checks detected"]}
     if not observability:
         gaps.append("no structured logging or tracing library detected (OpenTelemetry, Sentry, pino, structlog)")
     if invariant_hits == 0:
@@ -536,6 +543,9 @@ def audit_agent_judgment(snap):
 def audit_repo(target, days=30):
     root = pathlib.Path(target).expanduser().resolve()
     snap = build_snapshot(root)
+    tools = frozenset(snap.cli_tools)
+    probes = [hit for src in snap.sources if tools and src.is_test and not src.is_template
+              and src.suffix == ".py" and (hit := subprocess_probe(src, tools))]
     return {
         "target": str(root),
         "days": days,
@@ -543,9 +553,9 @@ def audit_repo(target, days=30):
         "pillars": {
             "1_codebase_shape": audit_shape(snap),
             "2_static_analysis": audit_static(snap),
-            "3_testing": audit_testing(snap),
+            "3_testing": audit_testing(snap, probes),
             "4_formal_methods": audit_formal(snap),
-            "5_runtime": audit_runtime(snap),
+            "5_runtime": audit_runtime(snap, probes),
             "6_feedback_loop": audit_feedback(snap),
             "7_agent_judgment": audit_agent_judgment(snap),
         },

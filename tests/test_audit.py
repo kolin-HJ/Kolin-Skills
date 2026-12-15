@@ -56,6 +56,16 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn("feature-flag", format_report(report))
         self.assertIn("tests/test_cli.py", format_report(report))
 
+    def test_setup_script_and_git_fixture_do_not_hide_service_gaps(self):
+        root = self.make_dir()
+        self.write(root, "bin/setup", "#!/bin/sh\nexit 0\n")
+        self.write(root, "requirements.txt", "Flask==3.0.0\n")
+        self.write(root, "tests/test_setup.py", "import subprocess\nsubprocess.run(['git', 'init'], check=True)\n")
+        report = audit_repo(root)
+        self.assertFalse(report["pillars"]["3_testing"]["metrics"]["e2e_or_integration"])
+        self.assertIn("feature-flag", format_report(report))
+        self.assertNotIn("cli_exit_tests", report["pillars"]["5_runtime"]["metrics"])
+
     def test_bare_repo_reports_missing_across_all_seven_pillars(self):
         root = self.make_dir()
         report = audit_repo(root)
