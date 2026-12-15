@@ -95,7 +95,9 @@ def compare(profiles, scores):
             yield f"hold {name}, lost acceptance or critical miss"
         elif any(r.defects is None or r.defects > 0 for r in cases.values()) or any(r.defects is None for r in original.values()):
             yield f"hold {name}, defects or incomplete follow-up"
-        elif len(before.accepted) < MIN_PAIRS or not before.cost or after.cost is None:
+        elif sum(r.interventions for r in cases.values()) > sum(r.interventions for r in original.values()):
+            yield f"hold {name}, more interventions"
+        elif len({case for case, _ in before.accepted}) < MIN_PAIRS or not before.cost or after.cost is None:
             yield f"hold {name}, need {MIN_PAIRS} matched successes and known spend with a positive baseline"
         elif (statistics.median(cases[k].seconds for k in before.accepted) * 4 <= before.elapsed * 3
               and after.cost * 4 <= before.cost * 3):
@@ -104,9 +106,9 @@ def compare(profiles, scores):
             yield f"hold {name}, below the 25% time and cost targets"
 
 
-def scorecard(path):
+def scorecard(path, ablation=None):
     groups = collections.defaultdict(dict)
-    corrections = collections.defaultdict(set)
+    corrections = collections.defaultdict(dict)
     with path.open(encoding="utf-8-sig", newline="") as handle:
         rows = csv.reader(handle)
         if next(rows, None) != FIELDS:
@@ -118,9 +120,13 @@ def scorecard(path):
                 raise SystemExit(f"scorecard row {rows.line_num}: duplicate case, include retries in the original row")
             cases[key] = run
             if correction:
-                corrections[correction].add((kind, key[0]))
+                corrections[correction].setdefault((kind, key[0]), rows.line_num)
     if not groups:
         raise SystemExit("scorecard needs at least one measured task")
+    if ablation is not None:
+        if not LABEL.fullmatch(ablation) or any(len(profiles) != 2 for profiles in groups.values()):
+            raise SystemExit("ablation needs one short rule label and exactly two profiles per kind")
+        print(f"Offline ablation of {ablation} (control first, rule removed second)")
     for kind, profiles in groups.items():
         print(f"{kind} (baseline {next(iter(profiles))})")
         scores = {name: summarize(name, cases) for name, cases in profiles.items()}
@@ -128,4 +134,6 @@ def scorecard(path):
             print("  " + decision)
     for tag, tasks in sorted(corrections.items()):
         if len(tasks) >= 2:
-            print(f"Propose a regression check for {tag} ({len(tasks)} distinct tasks)")
+            rows = ", ".join(map(str, tasks.values()))
+            print(f"Propose a regression check for {tag} ({len(tasks)} distinct tasks, evidence rows {rows})")
+            print("  Replay both inputs at their recorded revisions. Isolate the shared cause, then assert the corrected outcome.")
