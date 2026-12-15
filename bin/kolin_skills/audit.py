@@ -1,3 +1,4 @@
+import ast
 import collections
 import dataclasses
 import json
@@ -11,7 +12,7 @@ from kolin_skills.check import consumer_drift_problems
 from kolin_skills.helpers import MAX_FILE_LINES, line_count
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "coverage"}
-SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs"}
+SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".sh"}
 TS_JS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[a-z]+$|_test\.(py|go)$", re.I)
 FIX_SUBJECT = re.compile(r"^(fix|revert)(?:\(([^)]+)\))?(?:!)?(?::|\s)", re.I)
@@ -29,7 +30,7 @@ LONG_FILE_SOFT_LIMIT = 400
 FOLLOWUP_SECONDS = 7 * 86400
 LAYER_DIRS = {"controllers", "services", "models", "repositories", "utils"}
 PY_TOOLS = (
-    "ruff", "pyright", "mypy", "pytest", "hypothesis", "mutmut",
+    "django", "flask", "fastapi", "ruff", "pyright", "mypy", "pytest", "hypothesis", "mutmut",
     "vulture", "import-linter", "tach", "opentelemetry", "sentry", "structlog", "z3",
 )
 PILLAR_LABELS = (
@@ -51,6 +52,7 @@ class SourceFile:
     text: str
     is_test: bool
     is_template: bool
+    suffix: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -62,6 +64,10 @@ class RepoSnapshot:
     deps: frozenset
     scripts: dict
     has_engines: bool
+
+    @property
+    def cli_tools(self):
+        return [src.rel for src in self.sources if not src.path.suffix and src.rel.startswith("bin/")]
 
 
 def tracked_files(root):
@@ -99,15 +105,27 @@ def parse_json_object(path):
     return parsed if isinstance(parsed, dict) else {}
 
 
+def source_suffix(path):
+    if path.suffix or path.is_symlink():
+        return path.suffix
+    with path.open("rb") as stream:
+        first = stream.readline(256)
+    match = re.match(rb"^#!\s*(?:\S*/)?(?:env\s+(?:-S\s+)?)?(python(?:3(?:\.\d+)?)?|node|bash|sh)(?:\s|$)", first)
+    if not match:
+        return ""
+    return {b"node": ".js", b"bash": ".sh", b"sh": ".sh"}.get(match[1], ".py")
+
+
 def build_snapshot(root):
     files = tracked_files(root)
     rel_files = tuple(path.relative_to(root).as_posix() for path in files)
     non_template_rels = tuple(rel for rel in rel_files if not rel.startswith("templates/"))
     sources = []
     for path, rel in zip(files, rel_files):
-        if path.suffix in SOURCE_SUFFIXES:
+        suffix = source_suffix(path)
+        if suffix in SOURCE_SUFFIXES:
             sources.append(SourceFile(
-                path=path,
+                path=path, suffix=suffix,
                 rel=rel,
                 lines=line_count(path),
                 text=safe_text(path),
@@ -150,6 +168,7 @@ def measure_outcomes(root, days):
         "fix_commits": 0,
         "fix_share": 0.0,
         "top_scopes": [],
+        "fix_paths": [],
         "non_fix_commits": 0,
         "same_file_followup_7d": 0,
         "followup_rate": 0.0,
@@ -186,6 +205,7 @@ def measure_outcomes(root, days):
     fixes = [commit for commit in commits if commit["is_fix"]]
     non_fixes = [commit for commit in commits if not commit["is_fix"]]
     scopes = collections.Counter(commit["scope"] for commit in fixes if commit["scope"])
+    paths = collections.Counter(path for fix in fixes for path in sorted(fix["files"]))
     followups = sum(
         1 for commit in non_fixes
         if any(0 < fix["ts"] - commit["ts"] <= FOLLOWUP_SECONDS and (commit["files"] & fix["files"]) for fix in fixes)
@@ -194,6 +214,7 @@ def measure_outcomes(root, days):
         "total_commits": len(commits),
         "fix_commits": len(fixes),
         "fix_share": round(len(fixes) / len(commits), 3),
+        "fix_paths": paths.most_common(5),
         "top_scopes": [[scope, count] for scope, count in scopes.most_common(5)],
         "non_fix_commits": len(non_fixes),
         "same_file_followup_7d": followups,
@@ -224,13 +245,14 @@ def audit_shape(snap):
         gaps.append(f"{len(over_1000)} file(s) over {MAX_FILE_LINES} lines")
     if layout == "layer-first":
         gaps.append(f"layer-first directories detected ({', '.join(sorted(layer_hits))})")
-    if not has_codemods:
+    if not has_codemods and not snap.cli_tools:
         gaps.append("no AST codemod config/scripts found (e.g. ast-grep / sgconfig.yml)")
     positive = sum(int(flag) for flag in (has_features_dir, has_budgets, has_state_machine, has_codemods))
     return {
         "status": pillar_status(gaps, positive),
         "metrics": {
             "source_files": len(snap.sources),
+            "cli_tools": snap.cli_tools,
             "files_over_400": len(over_400),
             "files_over_1000": over_1000,
             "layout": layout,
@@ -244,8 +266,8 @@ def audit_shape(snap):
 
 def audit_static(snap):
     prod_sources = [src for src in snap.sources if not src.is_template and not src.is_test]
-    ts_js_sources = [src for src in prod_sources if src.path.suffix in TS_JS_SUFFIXES]
-    py_sources = [src for src in prod_sources if src.path.suffix == ".py"]
+    ts_js_sources = [src for src in prod_sources if src.suffix in TS_JS_SUFFIXES]
+    py_sources = [src for src in prod_sources if src.suffix == ".py"]
     any_count = sum(len(ANY_TYPE.findall(src.text)) for src in ts_js_sources)
     ts_suppress = sum(len(TS_SUPPRESS_UNREASONED.findall(src.text)) for src in ts_js_sources)
     lint_unreasoned = sum(len(LINT_DISABLE_UNREASONED.findall(src.text)) for src in ts_js_sources)
@@ -317,13 +339,26 @@ def audit_static(snap):
     }
 
 
+def subprocess_probe(src):
+    try:
+        tree = ast.parse(src.text)
+    except (SyntaxError, ValueError):
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+            if node.func.value.id == "subprocess" and node.func.attr in {"run", "Popen", "check_output", "check_call"}:
+                return f"{src.rel}:{node.lineno}"
+    return None
+
+
 def audit_testing(snap):
     active_sources = [src for src in snap.sources if not src.is_template]
     test_files = [src for src in active_sources if src.is_test]
     non_test = [src for src in active_sources if not src.is_test]
     skipped = sum(len(SKIPPED_TEST.findall(src.text)) for src in test_files)
     sleeps = sum(len(SLEEP_CALL.findall(src.text)) for src in test_files)
-    e2e = bool(snap.deps & {"@playwright/test", "playwright", "cypress"}) or any(
+    probes = [hit for src in test_files if src.suffix == ".py" and (hit := subprocess_probe(src))]
+    e2e = bool(probes and snap.cli_tools) or bool(snap.deps & {"@playwright/test", "playwright", "cypress"}) or any(
         re.search(r"(^|/)(e2e|supabase/tests|tests/e2e|tests/integration)/", rel) for rel in snap.non_template_rels
     )
     contract = bool(snap.deps & {"msw", "@pact-foundation/pact"}) or any(
@@ -338,9 +373,9 @@ def audit_testing(snap):
     if not test_files:
         gaps.append("no test files detected")
     if not e2e:
-        gaps.append("no integration/E2E suite detected (playwright, cypress, supabase/tests)")
+        gaps.append("no integration test signals detected")
     if not contract:
-        gaps.append("no recorded contract fixtures detected (msw, fixtures)")
+        gaps.append("no recorded contract fixtures detected")
     if skipped:
         gaps.append(f"{skipped} skipped test marker(s) in test files")
     if sleeps:
@@ -353,6 +388,7 @@ def audit_testing(snap):
             "source_files_non_test": len(non_test),
             "test_to_source_ratio": ratio,
             "e2e_or_integration": e2e,
+            "subprocess_probes": probes,
             "contract_fixtures": contract,
             "property_or_fuzz": prop_fuzz,
             "mutation_testing": mutation,
@@ -401,6 +437,11 @@ def audit_runtime(snap):
         if not src.is_template and not src.is_test and INVARIANT_CALL.search(src.text)
     )
     gaps = []
+    if snap.cli_tools and not snap.scripts and not any(p.endswith((".tsx", ".jsx")) for p in snap.non_template_rels) and not snap.deps.intersection({"django", "flask", "fastapi", "express", "next"}):
+        probes = [src for src in snap.sources if src.is_test and re.search(r"\b(returncode|CalledProcessError|check=True)\b", src.text)]
+        return {"status": "partial" if probes else "missing",
+                "metrics": {"cli_exit_tests": len(probes)},
+                "gaps": ["replay CLI paths to verify exit status, output and cleanup"] if probes else ["no CLI exit checks detected"]}
     if not observability:
         gaps.append("no structured logging or tracing library detected (OpenTelemetry, Sentry, pino, structlog)")
     if invariant_hits == 0:
@@ -520,6 +561,10 @@ def format_report(report):
         f"## 0. Outcomes (last {report['days']} days)",
         f"- Commits: {outcomes['total_commits']} | Fix/revert: {outcomes['fix_commits']} ({outcomes['fix_share'] * 100:.1f}%)",
         f"- Top fix scopes: {scopes}",
+        "- Fix paths to inspect: " + (", ".join(f"{p} ({n})" for p, n in outcomes["fix_paths"]) or "none"),
+        "- Extensionless tools: " + (", ".join(report["pillars"]["1_codebase_shape"]["metrics"]["cli_tools"]) or "none"),
+        "- Subprocess probes: " + (", ".join(report["pillars"]["3_testing"]["metrics"]["subprocess_probes"][:3]) or "none"),
+        "- Signals require replay. Same-file overlap alone does not establish a defect.",
         f"- 7-day same-file follow-up fixes: {outcomes['same_file_followup_7d']}/{outcomes['non_fix_commits']} ({outcomes['followup_rate'] * 100:.1f}%)",
         "",
         "## Pillar Scorecard",
