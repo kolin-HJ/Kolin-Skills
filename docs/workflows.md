@@ -43,7 +43,7 @@ Show the user outcome, the best design from scratch, the smallest viable change,
 
 ## Brief
 
-Give the original request, owned files, constraints, observed result that proves success and exclusions. Keep small or sequential tasks with one builder. Use a script for mechanical work. Delegate only a substantial independent unit with disjoint files, proof and useful concurrent work. Budget handoff and integration time. For hard cross-service reasoning compare higher effort on matched tasks first. Ask for a second opinion only on a specific unresolved risk. Keep mandatory reviews. Start independent review without the builder's conversation. Provide base, head, PR draft and evidence locations. Separate the code verdict from outstanding checks.
+Give the original request, owned files, constraints, observed result that proves success and exclusions. Keep small or sequential tasks with one builder. Use a script for mechanical work. Delegate only a substantial independent unit with disjoint files, proof and useful concurrent work. Budget handoff and integration time. Report unresolved risks directly. Reserve cross-model opinions for an explicit council request. Keep mandatory reviews. Start independent review without the builder's conversation. Provide base, head, PR draft and evidence locations. Separate the code verdict from outstanding checks.
 
 ## Pull request
 

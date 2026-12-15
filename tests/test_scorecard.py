@@ -41,21 +41,22 @@ class ScorecardTests(unittest.TestCase):
         good = self.score(*rows, flags=args)
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertIn("review-size", good.stdout)
-        self.assertIn("trial fast", good.stdout)
+        self.assertIn("fast met time and cost targets", good.stdout)
         self.assertIn("unmatched", self.score(*rows[:-1], flags=args).stdout)
         rows[1] = FAST.replace(",1,0,0,0,0,", ",1,9,0,0,0,")
         held = self.score(*rows, flags=args)
         self.assertIn("more interventions", held.stdout)
-        self.assertNotIn("trial fast", held.stdout)
+        self.assertNotIn("fast met time and cost targets", held.stdout)
 
     def paired(self, last):
         paired = [row.replace(",a,", f",{case},") for case in "bcde" for row in (BASE, FAST)]
         return self.score(BASE, last, *paired)
 
-    def test_only_matched_improvements_reach_a_held_out_trial(self):
+    def test_matched_improvements_report_results_without_requesting_trials(self):
         result = self.paired(FAST)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("trial fast", result.stdout)
+        self.assertIn("fast met time and cost targets", result.stdout)
+        self.assertNotIn("trial", result.stdout)
         self.assertIn("5/5 first try", result.stdout)
 
     def test_no_recommendation_for_missing_cost_or_followup_or_regression(self):
@@ -64,7 +65,7 @@ class ScorecardTests(unittest.TestCase):
             result = self.paired(row)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("hold", result.stdout)
-            self.assertNotIn("trial fast", result.stdout)
+            self.assertNotIn("fast met time and cost targets", result.stdout)
 
     def test_invalid_data_never_looks_like_a_success(self):
         for row in (BASE, FAST.replace(",40,", ",NaN,"), FAST.replace(",40,", ",-1,"),

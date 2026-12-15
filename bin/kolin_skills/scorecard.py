@@ -103,7 +103,7 @@ def compare(profiles, scores):
             yield f"hold {name}, need {MIN_PAIRS} matched successes and known spend with a positive baseline"
         elif (statistics.median(cases[k].seconds for k in before.accepted) * 4 <= before.elapsed * 3
               and after.cost * 4 <= before.cost * 3):
-            yield f"trial {name} against {baseline} on held-out cases"
+            yield f"{name} met time and cost targets against {baseline} on recorded cases"
         else:
             yield f"hold {name}, below the 25% time and cost targets"
 
