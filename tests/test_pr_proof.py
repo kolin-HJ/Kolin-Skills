@@ -178,10 +178,10 @@ class PrProofTests(unittest.TestCase):
         self.open_pr("## Verification\n- Ran: npm test failed\n")
         self.assert_drafted(self.run_hook(), "failed check")
 
-    def test_plain_ran_and_not_run_lines_count_as_proof(self):
+    def test_unbulleted_ran_and_not_run_lines_count_as_proof(self):
         self.change("a.txt", "next\n")
         self.record("Bash", {"command": "pnpm check"})
-        for body in ("## Verification\nRan: pnpm check passed\n", "## Verification\n- Not run: browser, because there is no UI\n"):
+        for body in ("## Verification\nRan: `pnpm check` passed\n", "## Verification\n- Not run: browser, because there is no UI\n"):
             with self.subTest(body=body):
                 self.open_pr(body)
                 self.assert_trusted(self.run_hook())

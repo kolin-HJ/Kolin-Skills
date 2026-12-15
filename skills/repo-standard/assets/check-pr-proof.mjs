@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const RUNNABLE_SOURCE = /^(apps\/web\/src|packages\/[^/]+\/src)\/(?!.*\.test\.ts$)/;
-const RAN_LINE = /^\s*[-*]?\s*Ran:\s*(?:`([^`]+)`,?|([^`]+?))\s+(.+?)\s*$/i;
-const SUCCESS = /^(?:ok|pass(?:ed)?|succeeded|all gates pass|[\d,]+ passed(?:, 0 failed)?|exited 0|exit 0)$/i;
+const RAN_LINE = /^\s*[-*]?\s*Ran:\s*`([^`]+)`,?\s+(.+?)\s*$/i;
+const SUCCESS = /^(?:ok|pass(?:ed)?|succeeded|all gates pass|[1-9]\d*(?:,\d{3})* passed(?:, 0 failed)?|exited 0|exit 0)$/i;
 const NOT_RUN_LINE = /^\s*[-*]?\s*Not run:\s*(.*)$/i;
 const NOT_RUN_REASON = /\S.*\b(because|since)\b.*\S/i;
 const APP_PROOF_COMMAND = /^\s*[-*]\s*Ran:\s*`pnpm -s verify [^`]*`/;
@@ -55,7 +55,7 @@ function visualProof(text, head, problems, notes) {
 function successfulRun(line, head) {
   const match = RAN_LINE.exec(line);
   if (!match) return false;
-  const result = match[1] ? match[3] : line.trim().split(/\s+/).at(-1);
+  const result = match[2];
   return SUCCESS.test(result) || (/^[a-f0-9]{40,64}$/.test(head) && result === "exit 0 @ " + head);
 }
 
