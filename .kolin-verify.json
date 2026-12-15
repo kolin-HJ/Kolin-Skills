@@ -7,6 +7,7 @@
     ]
   },
   "install": {
+    "observe": {"argv": ["kolin-skills", "apply", "--check"], "source": "bin/kolin-skills", "expect": "already in sync"},
     "paths": ["bin/kolin_skills/apply.py", "bin/kolin_skills/helpers.py", "policy/"],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_apply.py"], "expect": "test_generated_settings_remain_stable_across_repeated_apply"}]
   },

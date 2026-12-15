@@ -81,3 +81,24 @@ class VerifyTests(unittest.TestCase):
         with patch.dict(os.environ, DEMO_FAIL="1"):
             self.verify("run", "demo", status=1)
         self.verify("evidence", "demo", status=1)
+
+    def test_observe_requires_installed_entry_point_and_correct_revision(self):
+        import os
+        from unittest.mock import patch
+        program = self.root / "tool"
+        program.write_text("#!/bin/sh\necho healthy\n")
+        program.chmod(0o755)
+        self.target["observe"] = {"argv": ["demo-tool"], "source": "tool", "expect": "healthy"}
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.commit()
+        revision = self.git("rev-parse", "HEAD")
+        with tempfile.TemporaryDirectory() as installed, patch.dict(os.environ, PATH=installed + os.pathsep + os.environ["PATH"]):
+            entry = pathlib.Path(installed) / "demo-tool"
+            entry.symlink_to(program)
+            self.verify("observe", "demo", "--revision", "a" * 40, status=1)
+            self.verify("observe", "demo", "--revision", revision)
+            self.assertEqual(json.loads(self.verify("outcomes", "demo"))["observations"][-1]["exit"], 0)
+            self.verify("evidence", "demo", status=1)
+            entry.unlink()
+            entry.symlink_to("/bin/echo")
+            self.verify("observe", "demo", "--revision", revision, status=1)

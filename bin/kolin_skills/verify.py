@@ -10,7 +10,7 @@ from kolin_skills.evidence import clean_head, digest
 from kolin_skills.helpers import REPO, without_git_repo_env
 
 MAP = ".kolin-verify.json"
-ACTIONS = {"outcomes", "accept", "discover", "doctor", "run", "evidence", "cleanup"}
+ACTIONS = {"observe", "outcomes", "accept", "discover", "doctor", "run", "evidence", "cleanup"}
 
 
 def strings(values):
@@ -83,7 +83,23 @@ def accept(name, baseline):
     return 0
 
 
-def verify(action, name, baseline, interventions):
+def installed_probe(target, head, revision):
+    probe = target.get("observe")
+    if not isinstance(probe, dict) or revision != head:
+        raise SystemExit("Choose an observable target with --revision matching this checkout.")
+    if not strings(probe.get("argv")) or not strings([probe.get("expect"), probe.get("source")]):
+        raise SystemExit("Expected an installed command, source and result.")
+    entry = shutil.which(probe["argv"][0])
+    source = pathlib.Path(probe["source"]).resolve()
+    if not entry or not source.is_relative_to(pathlib.Path.cwd()) or pathlib.Path(entry).resolve() != source:
+        raise SystemExit("Installed command does not resolve to this checkout.")
+    return {"checks": [probe]}
+
+
+def verify(args):
+    action, name, baseline, interventions = args.action, args.target, args.baseline, args.intervention
+    if args.revision and action != "observe":
+        raise SystemExit("--revision requires observe.")
     if interventions and action != "run":
         raise SystemExit("--intervention requires run.")
     if action == "accept":
@@ -125,21 +141,25 @@ def verify(action, name, baseline, interventions):
         print(json.dumps(history, indent=2))
         return 0
     matched = all(history.get(k) == v for k, v in scope.items())
-    if action == "run":
+    if action in {"run", "observe"}:
+        suite = installed_probe(target, head, args.revision) if action == "observe" else target
         if not matched:
             history = dict(scope, attempts=[], reported_interventions=0)
         history["reported_interventions"] += interventions
-        attempt = {"exit": None}
-        history["attempts"].append(attempt)
+        attempt = {"exit": None, "started": time.time()}
+        history.setdefault("observations" if action == "observe" else "attempts", []).append(attempt)
         save(path, history)
         start = time.monotonic()
-        status = exercise(root, target)
+        status = exercise(root, suite)
         attempt.update(seconds=round(time.monotonic() - start, 4), exit=status)
         if clean_head() != head:
             raise SystemExit("Revision changed during verification.")
         save(path, history)
         if status:
             return status
+        if action == "observe":
+            print(f"Observed installed {name} at {head}")
+            return 0
     elif not matched or not history.get("attempts") or history["attempts"][-1]["exit"] != 0:
         raise SystemExit(f"Run kolin-skills verify run {name} for this revision.")
     print(f"- Ran: `kolin-skills verify run {name}` exit 0 @ {head}")
