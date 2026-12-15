@@ -19,6 +19,20 @@ Bundle decisions. Interrupt for a blocker, changed risk, needed choice or verifi
 
 At handoff stop only servers started for this task, confirm exit and remove only owned scratch files. Preserve evidence, shared services and anything the user wants running. Report leftovers. For recurring corrections, collect two independent examples and propose one regression check with its expected failure.
 
+## Evidence before edits
+
+Name the exact assertion and artifact first. Reproduce the failure, fix the originating example, then replay the same input. Drive UI interactions at both widths, compare API denials and persisted writes, reconcile data fixtures, or capture CLI status, output and cleanup. Cold-start new drivers in an isolated checkout.
+
+For a clean committed revision run these from the repository root with a fresh private directory outside the checkout.
+
+```sh
+proof=$(mktemp -d)
+gate-run --evidence "$proof/check.json" -- python3 bin/kolin-skills check
+pr-body origin/main --feature Tools=bin/ --evidence "$proof/check.json" 'python3 bin/kolin-skills check'
+```
+
+Only pass publishable commands. The receipt records a command digest, exit status and revision. The PR generator checks all three. The shared validator compares the reported revision with the PR head. A body alone cannot authenticate execution. Keep raw logs private. For manual checks use the result word `passed` and put observations on the next line.
+
 ## Managed verification
 
 For a repo with approved foreground `dev` and `smoke` scripts that honor HOST and PORT, use `wait-ready --port 127.0.0.1:4173 --smoke npm` on a fresh port. Inspect both scripts first. Both get a temporary directory via TMPDIR. Save evidence elsewhere. The timeout applies to each stage separately and defaults to 30 seconds. The wrapper stops both process groups and removes scratch on completion, readiness failure or normal interruption. Use plain readiness probes for shared services.

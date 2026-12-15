@@ -29,9 +29,8 @@ src/
 
 ## Guardrails
 
-- Prefer deterministic checks over prose rules. A new prose rule must replace one. A miss seen twice becomes a check, not a sentence. A ratchet starts at today's count and goes to zero. The rule message names the fix.
-- **Ratchet counts.** One baseline file counts `any`, `@ts-ignore` / `@ts-expect-error`, `eslint-disable` without a `-- <reason>`, files over 1,000 lines, comment lines outside lint directives, and each banned API below. CI compares the PR's counts to the base branch's and fails on a rise, so a count only falls.
-- **Banned APIs.** An API that needs nuance to use well and that agents keep misusing (React `useEffect`, `setTimeout`, `requestAnimationFrame`) is banned in product code by a lint rule, and allowed only inside one foundation wrapper. The message names the replacement. Start a ratchet at today's count, then remove the old uses in a stacked PR, because agents copy what they find.
+- For a recurring mistake, reproduce it from a clean checkout. Delete the unsafe example and migrate callers to one safe API. If misuse remains possible, add a failing case and a diagnostic naming the replacement.
+- Scan the full rule scope. Remove every violation and suppression before enabling the same blocking check locally and in CI. Split large migrations into reviewable changes and activate enforcement at zero. Delete redundant instructions.
 - **Flow model check.** A write flow with a model skill (Pillar 4) gets a CI check: a PR that changes a covered file changes the model or names it in the body. Lint cannot see a stale check or a wrong event order; a model can.
 - **No cancelled checks on merge.** A job that concurrency cancels reports as red and hides real red. Every required job ends as success, failure or skipped on a merged PR.
 - Every gate names the bug it prevents. Gate tooling stays under about a quarter of the app's lines.

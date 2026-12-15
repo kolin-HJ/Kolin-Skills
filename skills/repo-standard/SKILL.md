@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Repo standard
 
-Replace probabilistic AI decisions with deterministic engineering constraints wherever possible. The global policy owns approvals, code rules and tests. Shared consumer gates: `docs/consumer-gates.md`. Detailed per-pillar prompts, tool matrices and acceptance criteria: `references/pillars.md`. A unit is one change that one builder finishes and one check proves.
+Prevent recurring failures in this order. Remove the misleading example or redesign the API. Enforce remaining invariants with types, tests or CI. Keep judgment in skills. Turn repeated review feedback into reproducible cases. The global policy owns approvals, code rules and tests. Shared consumer gates: `docs/consumer-gates.md`. Detailed per-pillar prompts, tool matrices and acceptance criteria: `references/pillars.md`. A unit is one change that one builder finishes and one check proves.
 
 ## North star
 
@@ -40,4 +40,4 @@ Desktop and phone both clean and professional, tables become cards on phones, to
 
 ## PR Verification
 
-The global policy owns the PR proof rule. Copy `references/pr-verification.md` into `.github/PULL_REQUEST_TEMPLATE.md`, or merge the Visual proof and `Ran:` / `Not run:` lines into an existing template. `pr-body` prints Visual proof when the diff has a JSX, TSX or stylesheet edit outside tests. CI body-lint is the ratchet when recent PRs skip that shape: copy `assets/check-pr-proof.mjs` to `scripts/` and `assets/pr-proof.yml` to `.github/workflows/`, then set `RUNNABLE_SOURCE`, `APP_PROOF_COMMAND` and `branches` for the repo.
+Use the recorded run format in `docs/workflows.md`. For manual runs use `passed` or `ok` and put details on a separate line. Copy `references/pr-verification.md` into `.github/PULL_REQUEST_TEMPLATE.md`, or merge the Visual proof and `Ran:` / `Not run:` lines into an existing template. `pr-body` prints Visual proof when the diff has a JSX, TSX or stylesheet edit outside tests. For CI validation, copy `assets/check-pr-proof.mjs` to `scripts/` and `assets/pr-proof.yml` to `.github/workflows/`, then set `RUNNABLE_SOURCE`, `APP_PROOF_COMMAND` and `branches` for the repo.
