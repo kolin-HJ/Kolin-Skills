@@ -62,3 +62,13 @@ Before handoff, compare the published title and body with the final diff. Correc
 ## Release
 
 About every ten merged PRs or weekly, generate the release body from merged PRs. A fresh senior-reviewer reads the release as a structural diff. Release approval stays separate.
+
+## Isolated replays
+
+Run `kolin-skills verify` with one target. Capture verbose output with the tested revision. These local fixtures never publish a PR or rewire the live home.
+
+| Target | Entry point and observable result |
+|---|---|
+| `pr-proof` | Execute a gate in a temporary Git repo, generate its body and exercise the hook and CI event. Both reject the same proof after a new commit. |
+| `install` | Apply generated settings twice in a temporary home. Foreign hooks and settings survive and the second pass is unchanged. |
+| `smoke` | Start a loopback fixture, reach readiness, then complete, interrupt or time out. Check the exit code, released port and removed scratch path. |

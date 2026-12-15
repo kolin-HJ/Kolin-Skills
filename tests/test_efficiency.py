@@ -18,7 +18,7 @@ MODEL_HOOK = REPO / "hooks/agent-default-model.py"
 
 
 class WaitReadyTests(unittest.TestCase):
-    def test_smoke_reaps_both_groups_and_scratch_on_failure_or_interruption(self):
+    def test_generated_smoke_outcomes_release_ports_and_scratch(self):
         with tempfile.TemporaryDirectory() as directory:
             tool = pathlib.Path(directory) / "npm"
             tool.write_text(f"""#!{sys.executable}
@@ -38,10 +38,10 @@ if os.environ["MODE"] == "stall":
 if os.environ["MODE"] == "interrupt":
     os.kill(os.getppid(), signal.SIGTERM)
     signal.pause()
-sys.exit(7)
+sys.exit(int(os.environ["MODE"]))
 """)
             tool.chmod(0o700)
-            for mode in ("fail", "interrupt", "stall"):
+            for mode in ("interrupt", "stall", *map(str, (0, 1, 7, 42, 125))):
                 with socket.socket() as sock:
                     sock.bind(("127.0.0.1", 0))
                     port = str(sock.getsockname()[1])
@@ -49,11 +49,13 @@ sys.exit(7)
                 result = subprocess.run([str(WAIT_READY), "--port", "127.0.0.1:" + port,
                                          "--timeout", "1", "--smoke", "npm"],
                                         env=env, capture_output=True, text=True, timeout=10)
-                self.assertNotEqual(result.returncode, 0)
-                if mode == "fail":
-                    self.assertEqual(result.returncode, 7, result.stderr)
-                if mode == "stall":
-                    self.assertEqual(result.returncode, 124, result.stderr)
+                if mode == "interrupt":
+                    self.assertNotEqual(result.returncode, 0)
+                else:
+                    expected = 124 if mode == "stall" else int(mode)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertIn("verify-", result.stdout)
+                self.assertTrue(tool.exists())
                 self.assertFalse(pathlib.Path(result.stdout.strip()).exists())
                 with socket.socket() as probe:
                     self.assertNotEqual(probe.connect_ex(("127.0.0.1", int(port))), 0)

@@ -1,4 +1,5 @@
 import fcntl
+import itertools
 import json
 import os
 import pathlib
@@ -56,11 +57,26 @@ class ApplyTests(unittest.TestCase):
         self.assertNotIn("full-stop", overrides)
         self.assertNotIn("modernize", overrides)
 
-    def test_second_apply_changes_nothing_and_check_passes(self):
-        self.assertEqual(self.run_cli("apply").returncode, 0)
-        again = self.run_cli("apply")
-        self.assertEqual((again.returncode, again.stdout), (0, "already in sync\n"))
-        self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
+    def test_generated_settings_remain_stable_across_repeated_apply(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        sentinel = self.home / "unmanaged"
+        sentinel.write_bytes(b"keep")
+        for n, event in itertools.product(range(3), ("SessionStart", "PostToolUse")):
+            with self.subTest(count=n, event=event):
+                hooks = [{"matcher": "*", "hooks": [{"type": "command", "command": f"echo foreign{i}"}]}
+                         for i in range(n)]
+                settings.write_text(json.dumps({"hooks": {event: hooks}, "env": {"MINE": str(n)}}))
+                self.assertEqual(self.run_cli("apply").returncode, 0)
+                before = settings.read_bytes()
+                merged = json.loads(before)
+                self.assertEqual(merged["env"]["MINE"], str(n))
+                self.assertEqual([h for h in merged["hooks"][event] if h in hooks], hooks)
+                again = self.run_cli("apply")
+                self.assertEqual((again.returncode, again.stdout), (0, "already in sync\n"))
+                self.assertEqual(settings.read_bytes(), before)
+                self.assertEqual(sentinel.read_bytes(), b"keep")
+                self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
     def test_personal_codex_gets_the_same_guardrails_and_keeps_its_own_hooks(self):
         home = self.home / ".codex_personal"
