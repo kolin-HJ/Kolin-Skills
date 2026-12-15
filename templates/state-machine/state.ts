@@ -8,8 +8,8 @@ export type State =
 
 export type Event =
   | { type: "submit"; id: string }
-  | { type: "succeed"; result: string }
-  | { type: "fail"; reason: string }
+  | { type: "succeed"; id: string; result: string }
+  | { type: "fail"; id: string; reason: string }
   | { type: "reset" };
 
 export function transition(state: State, event: Event): State {
@@ -17,6 +17,7 @@ export function transition(state: State, event: Event): State {
     case "idle":
       return event.type === "submit" ? { kind: "pending", id: event.id } : state;
     case "pending":
+      if (event.type === "reset" || event.id !== state.id) return state;
       if (event.type === "succeed") {
         return { kind: "done", id: state.id, result: event.result };
       }

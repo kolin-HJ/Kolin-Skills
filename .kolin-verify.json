@@ -30,6 +30,10 @@
     "paths": ["bin/kolin_skills/architecture.py", "bin/kolin_skills/check.py"],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_architecture.py"], "expect": "test_cycles_boundary_and_duplicate_owner_have_actionable_locations"}]
   },
+  "state-model": {
+    "paths": ["templates/state-machine/"],
+    "checks": [{"argv": ["node", "--test", "templates/state-machine/transition.test.ts"], "expect": "all reachable states"}]
+  },
   "verification": {
     "paths": [".kolin-verify.json", "bin/kolin_skills/verify.py", "bin/kolin_skills/cli.py"],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_verify.py"], "expect": "test_replay_rejects_stale_and_missing_evidence_and_preserves_unowned_files"}]
