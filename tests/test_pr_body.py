@@ -38,6 +38,33 @@ class PrBodyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def test_execution_receipt_requires_success_same_command_and_clean_revision(self):
+        self.write("src/price.ts", "export const price = 2;\n")
+        self.body("Pricing=src/")
+        runner = PR_BODY.with_name("gate-run")
+
+        def run(*args):
+            return subprocess.run(args, cwd=self.repo, capture_output=True, text=True, timeout=15)
+
+        def generate(path, command):
+            return run(PR_BODY, "main", "--feature", "Pricing=src/", "--evidence", path, command)
+
+        with tempfile.TemporaryDirectory() as directory:
+            good = pathlib.Path(directory) / "good"
+            bad = pathlib.Path(directory) / "bad"
+            self.assertEqual(run(runner, "--evidence", good, "--", "true").returncode, 0)
+            self.assertEqual(run(runner, "--evidence", bad, "--", "false").returncode, 1)
+            head = run("git", "rev-parse", "HEAD").stdout.strip()
+            result = generate(good, "true")
+            self.assertIn(f"- Ran: `true` exit 0 @ {head}", result.stdout, result.stderr)
+            self.assertNotEqual(generate(bad, "false").returncode, 0)
+            self.assertNotEqual(generate(good, "false").returncode, 0)
+            self.write("new", "changed")
+            self.assertNotEqual(generate(good, "true").returncode, 0)
+            self.git("add", "new")
+            self.git("commit", "-qm", "later")
+            self.assertNotEqual(generate(good, "true").returncode, 0)
+
     def test_each_feature_gets_one_line_with_its_size_and_no_file_is_listed(self):
         self.write("src/price.ts", "export const price = 2;\n")
         self.write("src/price.test.ts", "it('prices', () => {});\n")
