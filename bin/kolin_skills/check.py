@@ -11,6 +11,7 @@ import sys
 import time
 
 import third_party
+from kolin_skills.architecture import architecture_problems
 from kolin_skills.apply import points_into_managed_tree, run_apply
 from kolin_skills.helpers import (
     DERIVED, HOME, LINKS, MAX_FILE_LINES, MODEL_LOCK_KEY, OWN_SKILL_HOMES, POLICY_MAX_BYTES,
@@ -379,7 +380,8 @@ def check(files_only=False):
     failures = [f"{entry}, over the {MAX_FILE_LINES}-line limit; split it in its own change"
                 for entry in overlong_files()]
     failures += (
-        instruction_size_problems()
+        architecture_problems(REPO)
+        + instruction_size_problems()
         + unloadable_skill_problems()
         + hook_command_problems()
         + template_path_problems()

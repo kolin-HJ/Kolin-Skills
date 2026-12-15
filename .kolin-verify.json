@@ -26,6 +26,10 @@
     "paths": ["bin/context-audit", "bin/kolin_skills/scorecard.py"],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_scorecard.py"], "expect": "test_ablation_holds_more_interventions_and_unmatched_controls"}]
   },
+  "architecture": {
+    "paths": ["bin/kolin_skills/architecture.py", "bin/kolin_skills/check.py"],
+    "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_architecture.py"], "expect": "test_cycles_boundary_and_duplicate_owner_have_actionable_locations"}]
+  },
   "verification": {
     "paths": [".kolin-verify.json", "bin/kolin_skills/verify.py", "bin/kolin_skills/cli.py"],
     "checks": [{"argv": ["python3", "-m", "unittest", "-v", "tests/test_verify.py"], "expect": "test_replay_rejects_stale_and_missing_evidence_and_preserves_unowned_files"}]
