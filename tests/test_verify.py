@@ -1,0 +1,55 @@
+import json
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+CLI = pathlib.Path(__file__).resolve().parents[1] / "bin/kolin-skills"
+
+
+class VerifyTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name)
+        self.git("init", "-q")
+        self.map = self.root / ".kolin-verify.json"
+        self.target = {"paths": ["feature.py"], "checks": [{"argv": ["python3", "feature.py"], "expect": "accepted"}]}
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.feature = self.root / "feature.py"
+        self.feature.write_text("print('accepted')\n")
+        self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.name=fixture", "-c", "user.email=test@example.org", *args],
+                                       cwd=self.root, text=True).strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "fixture")
+
+    def verify(self, *args, status=0):
+        proc = subprocess.run([CLI, "verify", *args], cwd=self.root, capture_output=True, text=True, timeout=15)
+        self.assertEqual(proc.returncode, status, proc.stderr)
+        return proc.stdout
+
+    def test_replay_rejects_stale_and_missing_evidence_and_preserves_unowned_files(self):
+        self.assertIn("feature.py", self.verify("discover"))
+        self.verify("doctor")
+        self.verify("evidence", "demo", status=1)
+        self.assertIn(self.git("rev-parse", "HEAD"), self.verify("run", "demo"))
+        self.verify("evidence", "demo")
+        self.feature.write_text("print('adjacent')\n")
+        self.verify("evidence", "demo", status=1)
+        self.commit()
+        self.verify("evidence", "demo", status=1)
+        self.verify("run", "demo", status=1)
+        self.verify("evidence", "demo", status=1)
+        self.verify("cleanup", "demo")
+        self.assertTrue(self.feature.exists())
+
+    def test_discovery_never_runs_a_command_and_doctor_finds_missing_dependencies(self):
+        self.target["checks"][0]["argv"] = ["missing-test-binary"]
+        self.map.write_text(json.dumps({"demo": self.target}))
+        self.verify("discover")
+        self.verify("doctor", status=1)
