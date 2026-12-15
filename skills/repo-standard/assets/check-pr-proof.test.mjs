@@ -131,3 +131,14 @@ test("every reported result must establish success at the tested head", () => {
   }
   assert.deepEqual(check("exit 0 @ " + head), []);
 });
+
+test("mapped changes require every named behavior on the tested revision", () => {
+  const head = "a".repeat(40);
+  const contracts = { approval: { paths: ["items/"] }, denial: { paths: ["items/write.ts"] } };
+  const check = lines => proofProblems({ head, contracts, changedFiles: ["items/write.ts"],
+    body: "## Verification\n" + lines.join("\n") });
+  const line = name => "- Ran: `kolin-skills verify run " + name + "` exit 0 @ " + head;
+  assert.ok(check(["- Ran: `true` passed"]).length);
+  assert.ok(check([line("approval")]).length);
+  assert.deepEqual(check([line("approval"), line("denial")]), []);
+});

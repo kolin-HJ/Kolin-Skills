@@ -5,6 +5,8 @@ import csv
 import dataclasses
 import decimal
 import enum
+import json
+import math
 import re
 import statistics
 
@@ -101,7 +103,7 @@ def compare(profiles, scores):
             yield f"hold {name}, need {MIN_PAIRS} matched successes and known spend with a positive baseline"
         elif (statistics.median(cases[k].seconds for k in before.accepted) * 4 <= before.elapsed * 3
               and after.cost * 4 <= before.cost * 3):
-            yield f"trial {name} against {baseline} on held-out cases"
+            yield f"{name} met time and cost targets against {baseline} on recorded cases"
         else:
             yield f"hold {name}, below the 25% time and cost targets"
 
@@ -137,3 +139,45 @@ def scorecard(path, ablation=None):
             rows = ", ".join(map(str, tasks.values()))
             print(f"Propose a regression check for {tag} ({len(tasks)} distinct tasks, evidence rows {rows})")
             print("  Replay both inputs at their recorded revisions. Isolate the shared cause, then assert the corrected outcome.")
+
+
+def observed_once(record):
+    if record.get("reported_interventions") != 0:
+        return False
+    end = 0
+    for stage in ("attempts", "observations"):
+        events = record.get(stage)
+        if not isinstance(events, list) or len(events) != 1 or not isinstance(events[0], dict):
+            return False
+        event = events[0]
+        start, duration = event.get("started"), event.get("seconds")
+        if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0 for v in (start, duration)):
+            return False
+        if type(event.get("exit")) is not int or event["exit"] != 0 or start < end:
+            return False
+        end = start + duration
+    return True
+
+
+def readiness(directory):
+    groups = collections.defaultdict(list)
+    for path in sorted(directory.glob("*.json")):
+        try:
+            record = json.loads(path.read_text())
+        except (ValueError, OSError):
+            raise SystemExit("Unreadable outcome export.") from None
+        fields = ("repository", "target", "contract", "head")
+        if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in fields):
+            raise SystemExit("Expected an exported verification outcome.")
+        repo, target, contract, head = (record[k] for k in fields)
+        if not LABEL.fullmatch(target) or not re.fullmatch("[a-f0-9]{40}|[a-f0-9]{64}", head) or not all(re.fullmatch("[a-f0-9]{64}", value) for value in (repo, contract)):
+            raise SystemExit("Invalid outcome identifiers.")
+        groups[repo, target, contract].append(record)
+    if not groups:
+        raise SystemExit("No outcome exports found.")
+    for (repo, target, contract), records in groups.items():
+        count = len({record["head"] for record in records})
+        verdict = "hold"
+        if count >= MIN_PAIRS and count == len(records) and all(map(observed_once, records)):
+            verdict = "eligible for human review"
+        print(f"{target} {repo[:8]} {contract[:8]} {count} revisions, {verdict}. Permissions unchanged.")

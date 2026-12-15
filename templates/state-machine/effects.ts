@@ -1,4 +1,4 @@
-import { type Event, type State } from "./state.ts";
+import { transition, type Event, type State } from "./state.ts";
 
 export type Effect =
   | { kind: "none" }
@@ -7,14 +7,9 @@ export type Effect =
   | { kind: "report"; reason: string };
 
 export function effect(state: State, event: Event): Effect {
-  if (state.kind === "idle" && event.type === "submit") {
-    return { kind: "start", id: event.id };
-  }
-  if (state.kind === "pending" && event.type === "succeed") {
-    return { kind: "announce", result: event.result };
-  }
-  if (state.kind === "pending" && event.type === "fail") {
-    return { kind: "report", reason: event.reason };
-  }
-  return { kind: "none" };
+  const next = transition(state, event);
+  if (next === state || next.kind === "idle") return { kind: "none" };
+  if (next.kind === "pending") return { kind: "start", id: next.id };
+  if (next.kind === "done") return { kind: "announce", result: next.result };
+  return { kind: "report", reason: next.reason };
 }

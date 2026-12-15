@@ -1,24 +1,13 @@
 import argparse
-import subprocess
-import sys
 
 from kolin_skills.apply import import_into_repo, pull, run_apply
 from kolin_skills.audit import run_audit
 from kolin_skills.check import check, check_drift, check_quick
-from kolin_skills.helpers import QUICK_CHECK_SECONDS, REPO, without_git_repo_env
+from kolin_skills.helpers import QUICK_CHECK_SECONDS
 from kolin_skills.stacks import stacks
 from kolin_skills.verify_servers import verify_servers
 from kolin_skills.vendor import upstream
-
-
-REPLAYS = {
-    "pr-proof": [
-        [sys.executable, "-m", "unittest", "-v", "tests/test_pr_body.py", "tests/test_pr_proof.py"],
-        ["node", "--test", "skills/repo-standard/assets/check-pr-proof.test.mjs"],
-    ],
-    "install": [[sys.executable, "-m", "unittest", "-v", "tests/test_apply.py"]],
-    "smoke": [[sys.executable, "-m", "unittest", "-v", "tests.test_efficiency.WaitReadyTests"]],
-}
+from kolin_skills.verify import verify
 
 
 def main():
@@ -51,17 +40,16 @@ def main():
     audit_parser.add_argument("target", nargs="?", default=".", help="repo root to audit (default: current directory)")
     audit_parser.add_argument("--days", type=int, default=30, help="outcome lookback window in days (default: 30)")
     audit_parser.add_argument("--json", dest="output_format", action="store_const", const="json", default="text", help="emit machine-readable JSON")
-    verify = commands.add_parser("verify", help="replay an isolated behavior suite")
-    verify.add_argument("feature", choices=REPLAYS)
+    replay = commands.add_parser("verify", help="discover, doctor, run, evidence or cleanup a repository behavior")
+    replay.add_argument("--intervention", action="count", default=0, help="count a human correction on this attempt")
+    replay.add_argument("--revision", help="full installed Git SHA for observe")
+    replay.add_argument("--baseline", help="trusted full Git SHA with frozen acceptance cases")
+    replay.add_argument("action")
+    replay.add_argument("target", nargs="?")
     commands.add_parser("install", help="first run on a machine: upstream, apply, check")
     args = parser.parse_args()
     if args.command == "verify":
-        env = without_git_repo_env()
-        for command in REPLAYS[args.feature]:
-            result = subprocess.run(command, cwd=REPO, env=env)
-            if result.returncode:
-                return result.returncode
-        return 0
+        return verify(args)
     if args.command == "apply":
         return run_apply(args.check, args.quiet, args.adopt, args.if_wired)
     if args.command == "pull":

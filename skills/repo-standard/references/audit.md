@@ -19,7 +19,7 @@ Report in the requested format. Include commands, counts, paths and unmeasured g
 1. Trace repeated defects to the API or example agents copied. Rank three to five cleanups by demonstrated risk, reach and effort.
 2. Choose one frequently changed behavior. Map entry point to driver, observable assertion and reviewable artifact. Exercise it from a fresh checkout.
 3. Pick at most two stateful flows. Name invariants, generated cases and any concurrency question requiring a model. Skip ordinary CRUD.
-4. Classify instructions as delete, enforce or judgment. Compare questionable rules on identical frozen tasks with one change per trial.
+4. Classify instructions as delete, enforce or judgment. Use existing outcomes and regression tests. Flag gaps without starting agent trials.
 5. Define one report-to-reproduction loop with a regression case, post-release observation and owner. End with ordered slices, each with its acceptance command and artifact.
 
 Pause for approval unless implementation is already authorized. Run approved slices in order, repeating affected checks after each. Preserve release and deployment boundaries.
