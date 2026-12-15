@@ -99,3 +99,11 @@ Run `context-audit --scorecard runs.csv --ablate review-size` on private offline
 | `long-instructions` | Perform the same migration with full versus shortened guidance, identical gates | First-pass acceptance, corrections and cost |
 
 For a repeated correction, open the reported CSV rows privately. Trace each failure to its source. Preserve the smallest sanitized failing input in the owning suite, remove the unsafe example and verify the replacement against both cases. Record the regression test in the next run's evidence field. After authorized rollout the change owner checks the installed behavior and records recurrence over the same observation window. An offline trial never changes live permissions or review requirements.
+
+## Autonomy and rule retirement
+
+Screen one bounded workflow at a time. Export each revision's private `kolin-skills verify outcomes TARGET` JSON before moving to another revision. Run `context-audit --readiness DIR` against a dedicated directory containing those exports. The local checkout identifier groups linked worktrees. Five distinct revisions with the same contract, one successful attempt and a later successful observation each, and zero reported corrections qualify for human review only.
+
+Confirm the attached artifacts, actual interventions, missing runs, recurrence window, scope and rollback before proposing one additional responsibility. Progress from investigation to local fixes, PR handling, separately authorized releases and observed recovery. Missing evidence or a recurrence narrows the proposal. This report never grants access or changes permissions.
+
+Before retiring guidance, repeat a successful ablation on unseen cases. Keep a rule when losing it causes a regression. When it adds no measured value, propose removal with the comparison and any replacement check. Permissions and safety boundaries stay in force.

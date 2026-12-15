@@ -80,3 +80,23 @@ class ScorecardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("unmatched", result.stdout)
         self.assertNotIn("trial", result.stdout)
+
+    def test_readiness_requires_distinct_observed_revisions_without_hidden_retries(self):
+        import json
+        with tempfile.TemporaryDirectory() as home:
+            def assess():
+                return subprocess.run([CLI, "--readiness", home], capture_output=True, text=True, check=True).stdout
+
+            sample = {"repository": "a" * 64, "target": "smoke", "contract": "b" * 64, "reported_interventions": 0,
+                      "attempts": [{"exit": 0, "started": 1, "seconds": 2}],
+                      "observations": [{"exit": 0, "started": 4, "seconds": 1}]}
+            for i in range(5):
+                sample["head"] = f"{i:040x}"
+                path = pathlib.Path(home) / f"{i}.json"
+                path.write_text(json.dumps(sample))
+            self.assertIn("eligible for human review", assess())
+            for key, value in (("head", "0" * 40), ("repository", "c" * 64), ("observations", []), ("reported_interventions", 1),
+                               ("attempts", [{"exit": 1}, *sample["attempts"]]), ("observations", [{"exit": 0, "started": 1}])):
+                path.write_text(json.dumps({**sample, key: value}))
+                self.assertIn("hold", assess())
+                self.assertNotIn("eligible", assess())

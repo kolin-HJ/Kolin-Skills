@@ -135,7 +135,8 @@ def verify(args):
         return 0
     head = clean_head()
     target = targets[name]
-    scope = {"head": head, "target": name, "contract": digest(target)}
+    common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True)
+    scope = {"repository": digest(common.strip()), "head": head, "target": name, "contract": digest(target)}
     history = json.loads(path.read_text()) if path.is_file() else {}
     if action == "outcomes":
         print(json.dumps(history, indent=2))

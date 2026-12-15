@@ -729,6 +729,7 @@ def main():
                       help=f"report token use, hook blocks and failing tools across transcripts of the last DAYS days (default {SESSION_DAYS})")
     mode.add_argument("--pr", metavar="OWNER/REPO#N", help="report the sessions that mention this PR, the PRs its body references, or their branches, with GitHub merge flags")
     mode.add_argument("--window", nargs=2, type=calendar_date, metavar=("START", "END"), help="report sessions by inclusive UTC start dates")
+    mode.add_argument("--readiness", type=pathlib.Path, metavar="DIR", help="screen exported outcomes for a human autonomy review")
     mode.add_argument("--scorecard", type=pathlib.Path, metavar="CSV", help="compare measured task outcomes by profile and task kind")
     mode.add_argument("--codex", nargs=2, type=calendar_date, metavar=("START", "END"), help="report Codex usage by inclusive UTC response dates across both homes")
     parser.add_argument("--ablate", metavar="RULE", help="with --scorecard, compare a control and one rule removed")
@@ -740,6 +741,9 @@ def main():
         parser.error("--thread requires --codex START END")
     if args.ablate is not None and not args.scorecard:
         parser.error("--ablate requires --scorecard CSV")
+    if args.readiness:
+        from kolin_skills.scorecard import readiness
+        return readiness(args.readiness)
     if args.scorecard:
         from kolin_skills.scorecard import scorecard
         return scorecard(args.scorecard, args.ablate)
