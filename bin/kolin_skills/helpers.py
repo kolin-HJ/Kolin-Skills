@@ -47,7 +47,7 @@ WATCHED_HOMES = [
     ".gemini/config/skills",
     ".claude/agents", ".cursor/agents", ".grok/agents", ".gemini/config/agents",
     ".claude/commands", ".cursor/commands", ".grok/commands",
-    ".claude/rules", ".cursor/rules", ".grok/rules", ".claude/output-styles",
+    ".claude/rules", ".cursor/rules", ".grok/rules",
     ".claude/hooks",
 ]
 OTHER_INSTALLERS = {
@@ -73,7 +73,6 @@ LINKS = {
     "policy/AGENTS.md": [*(f"{home}/AGENTS.md" for home in CODEX_HOMES), ".claude/CLAUDE.md", ".grok/AGENTS.md"],
     "policy/compact-instructions.md": [f"{home}/compact-instructions.md" for home in CODEX_HOMES],
     "claude/statusline.sh": [".claude/statusline.sh"],
-    "claude/output-styles/ste-visual.md": [".claude/output-styles/ste-visual.md"],
     "codex/rules/agent-tools.rules": [f"{home}/rules/agent-tools.rules" for home in CODEX_HOMES],
     "hooks/heavy-slot.py": [".kolin-skills/bin/heavy-slot.py"],
     "bin/kolin-skills": [".local/bin/kolin-skills"],
@@ -151,6 +150,7 @@ def merge_settings(current, wanted, roots):
             merged[key] = {**current[key], **value}
         else:
             merged[key] = value
+    merged.pop("outputStyle", None)
     if "skillOverrides" in merged:
         merged["skillOverrides"] = {name: level for name, level in merged["skillOverrides"].items() if name not in DROPPED_SKILLS}
     return merged

@@ -12,7 +12,6 @@
     "mattpocock-skills@claude-plugins-official": false,
     "cc-plugin-you-should-know@builtin": true
   },
-  "outputStyle": "STE Visual",
   "tui": "fullscreen",
   "theme": "dark",
   "remoteControlAtStartup": true,
