@@ -63,6 +63,10 @@ A first impression is a lead. Before a fix goes in the report:
 - Estimate the lines the fix removes, and label the number a guess.
 - Look for the reason the code is this way (`git log`, an ADR, a nearby test). A real reason drops the finding or becomes its one open question.
 
+## Rejected pattern findings
+
+Name the existing repo file the agent imitated. Open a cleanup task or follow-up PR to remove that bad example before proposing a new prose rule.
+
 ## Report
 
 Lead with scope, SHA, verdict and the highest-impact decision. Reuse existing counts for the same diff. Prefer the repo's own budget and boundary checks.
