@@ -44,7 +44,7 @@ It is built on [pstack](https://github.com/cursor/plugins), Lauren Tan's method 
 | 🧰 **Skills** | `skills/` | Extra know-how an agent loads when a task needs it, such as running a local database or writing release notes |
 | **Subagents** | `agents/` | Helper agents the main agent can start: a builder and a reviewer |
 | 🛡️ **Hooks** | `hooks/` | Small scripts that run around each agent action. They block risky actions and lint changed code |
-| ⚙️ **Tool settings** | `claude/`, `codex/`, `cursor/`, `antigravity/` | Each tool's managed settings, hook wiring, status line and reply style |
+| ⚙️ **Tool settings** | `claude/`, `codex/`, `cursor/`, `antigravity/` | Each tool's managed settings, hook wiring and status line |
 | 📦 **Third-party pins** | `upstream/` | Git pins in `upstream/vendor.json` and CLIs in `upstream/tools.json` at exact versions. The `skills` CLI (`npx skills`) and the skill packs it installs are not pinned and float to latest. They are installed, never copied in |
 | 🧪 **Gate** | `bin/`, `tests/`, `.githooks/` | The `kolin-skills` CLI, small helper CLIs, and the tests that must pass before a push |
 | 📚 **Docs** | `docs/` | How to keep a machine on `main`, how to check other repos for drift, workflow templates, and the consumer-gate recipe |
@@ -198,7 +198,7 @@ Claude Code gets everything. The other tools get what they can support.
 | PR proof check | ✅ | ✅ | — | — | — |
 | Bash guard (green merge checks, no Docker DB) | ✅ | ✅ | — | — | — |
 | Lint on changed lines | ✅ | ✅ | ✅ | — | — |
-| Other hooks, status line, reply style | ✅ | — | — | — | — |
+| Other hooks, status line | ✅ | — | — | — | — |
 | Updates itself at session start | ✅ | ✅ | — | — | ✅ |
 
 **Staying up to date.** Claude Code, Codex and Antigravity run `kolin-skills pull` when a session starts. It fast-forwards the clone to `origin/main` and re-links home. Cursor and Grok Bot have no session-start hook, so they keep whatever the last `apply` linked. To update any machine by hand, follow [`docs/stay-on-main.md`](docs/stay-on-main.md). When an update moves a third-party pin, run `kolin-skills upstream`.
@@ -242,7 +242,7 @@ Rules that keep it working on every machine:
 | `claude/settings.json` | Merged into `~/.claude/settings.json`. Only the keys in this file are managed |
 | `codex/hooks.json`, `cursor/hooks.json`, `antigravity/hooks.json` | Merged into each tool's `hooks.json` (including each T3 Code Antigravity provider's `config/hooks.json`) |
 | `codex/rules/agent-tools.rules` | `~/.codex/rules/` (runs `agent-browser-guard` outside the sandbox, asks before each `agent-desktop` call) |
-| `claude/statusline.sh`, `claude/output-styles/` | `~/.claude/` (status line and the STE Visual reply style) |
+| `claude/statusline.sh` | `~/.claude/` (status line) |
 | `bin/*` CLIs | `~/.local/bin` |
 
 `apply` is safe to run again and again. If it replaces a real file, it saves the old one in `~/.kolin-skills/backup/`. Edits to existing files are live at once. A new, renamed or deleted skill or agent needs `apply`. In this clone, git hooks run `apply` after `pull`, `checkout` and `rebase`.
@@ -269,7 +269,7 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 | `pr-body <base> --feature NAME=PATHS` | Prints a one-screen PR body skeleton: a line per feature with its size, Check these and Verification |
 | `diff-audit <base>` | Flags reward hacks and slop in a diff: skipped tests, edited assertions, comments, new dependencies, growth in `AGENTS.md` |
 | `feature-budget` | Counts each feature's files and lines against the plan's budget. A feature is a `features/<name>/` folder or a plan entry with `paths`. Report only, except `--base <ref>`, which fails when a feature over twice its budget grew since that ref |
-| `context-audit --scorecard runs.csv` | [Compare verified outcomes](docs/maintain.md#personal-scorecard) by task and model profile, including failed spend, review yield and recurring corrections. |
+| `context-audit --scorecard runs.csv` | Compare verified outcomes by task and model profile, including failed spend, review yield and recurring corrections. |
 | `context-audit` | Claude usage by session with `--sessions` or `--window START END`. For Codex use `--codex START END` with inclusive UTC response dates. Add `--thread ID` to isolate one Codex session and its recorded descendants. Both Codex homes and archives count once per response ID. Shows role, model, effort, cached input, reasoning output and recorded nonzero command exits. Logs without response records give no token totals. No prompts, command text or dollar estimates are printed by this mode. |
 | `disk-cleanup` | Dry run by default. Reports, and with `--apply` removes, merged git worktrees (`git worktree remove`, never forced), unmerged ones idle over 7 days (the branch stays), orphaned local Supabase stacks, `.next` build caches in worktrees idle over 24 hours, and npm, pnpm, turbo and Docker caches. `--only <step>` runs one step, `--worktree-owner t3|codex|claude` limits which agent worktrees it may remove, and `--once-a-day` skips a run when one finished in the last 24 hours. SessionStart runs it once a day in the background (see `claude/settings.json`); it removes only Claude subagent worktrees and leaves T3 and Codex worktrees to those apps, which know when a thread is closed. `--scan DIR` adds repos, `--json` prints rows. Writes `~/.kolin-skills/disk-cleanup.json` |
 | `pglite-replay [root]` | Replays `supabase/migrations`, then `supabase/tests`, into an in-memory PGlite database |

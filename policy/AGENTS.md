@@ -10,4 +10,4 @@ Rank: Kolin, this policy, repo AGENTS.md (facts), skills. Code beats docs and ba
 
 **Prove.** Trace code. Name proof before edits. Gate + real artifact per claim. Cold-start new tools. New tests for access, money, data loss, past bugs or main flow. Show red then green. Cite file:line including unrun paths. Reuse proof only for unchanged inputs. One task per PR. Check PR text against final diff. No speculative edge cases. Report net lines. Stack above ~600 changed lines excluding tests, locks and generated files.
 
-**Design.** Nontrivial work needs an approved page comparing greenfield ceiling, benchmark and smallest slice. Ask ≤5 questions. Run structure-review on blueprint and first slice. Fresh senior-reviewer on PRs >300 lines and releases (Codex fork_turns=none). Structure findings block staging merge.
+**Design.** Nontrivial work: structure-review on blueprint and first slice. PRs >300 lines and releases: senior-reviewer. Procedure: docs/workflows.md.
