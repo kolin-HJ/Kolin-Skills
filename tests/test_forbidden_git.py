@@ -274,7 +274,21 @@ class ForbiddenGitHookTests(unittest.TestCase):
                 env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
                 self.assertEqual(run_hook(GH + " pr merge 5", directory, env).returncode, expected)
 
-    def run_pr_merge(self, command, base="main", origin=None):
+    def run_pr_merge(self, command, base="main", origin=None, gh_script=None):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = pathlib.Path(directory, GH)
+            fake.write_text(gh_script if gh_script is not None else "#!/bin/sh\necho " + base + "\n")
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
+            cwd = directory
+            if origin is not None:
+                cwd = str(pathlib.Path(directory, "repo"))
+                pathlib.Path(cwd).mkdir()
+                subprocess.run(["git", "init", "-q", "-b", "main", cwd], check=True)
+                subprocess.run(["git", "-C", cwd, "remote", "add", "origin", origin], check=True)
+            return run_hook(command, cwd, env).returncode
+
+    def run_mcp_merge(self, tool_input, base="main", origin=None):
         with tempfile.TemporaryDirectory() as directory:
             fake = pathlib.Path(directory, GH)
             fake.write_text("#!/bin/sh\necho " + base + "\n")
@@ -286,31 +300,107 @@ class ForbiddenGitHookTests(unittest.TestCase):
                 pathlib.Path(cwd).mkdir()
                 subprocess.run(["git", "init", "-q", "-b", "main", cwd], check=True)
                 subprocess.run(["git", "-C", cwd, "remote", "add", "origin", origin], check=True)
-            return run_hook(command, cwd, env).returncode
+            payload = {
+                "tool_name": "mcp__t3-code__pull_request_merge",
+                "tool_input": tool_input,
+                "cwd": cwd,
+            }
+            return subprocess.run(
+                HOOK_CMD, input=json.dumps(payload), text=True,
+                capture_output=True, cwd=cwd, env=env, timeout=20,
+            ).returncode
 
-    def test_atlas_may_merge_its_own_prs_into_main(self):
+    def assert_pr_merges(self, cases):
+        for command, origin, base, expected in cases:
+            with self.subTest(command=command, origin=origin, base=base):
+                self.assertEqual(self.run_pr_merge(command, base=base, origin=origin), expected)
+
+    def test_kolin_hj_may_merge_into_any_known_base(self):
         atlas_https = "https://github.com/kolin-HJ/hj-atlas.git"
         atlas_ssh = "git@github.com:kolin-HJ/hj-atlas.git"
-        cases = [
+        skills_https = "https://github.com/kolin-HJ/Kolin-Skills.git"
+        brain_https = "https://github.com/kolin-HJ/hj-brain.git"
+        self.assert_pr_merges([
+            (GH + " pr merge 12 -R kolin-HJ/Kolin-Skills", None, "main", 0),
             (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "main", 0),
+            (GH + " pr merge 12 -R kolin-HJ/hj-brain", None, "main", 0),
             (GH + " pr merge 12 --repo kolin-HJ/hj-atlas --squash", None, "main", 0),
             (GH + " pr merge 12", atlas_https, "main", 0),
+            (GH + " pr merge 12", skills_https, "main", 0),
+            (GH + " pr merge 12", brain_https, "main", 0),
             (GH + " pr merge 12 -R github.com/kolin-HJ/hj-atlas", None, "main", 0),
             (GH + " pr merge 12 -R https://github.com/kolin-HJ/hj-atlas", None, "main", 0),
             (GH + " pr merge 12", atlas_ssh, "main", 0),
             (GH + " pr merge 12 -R KOLIN-HJ/HJ-ATLAS", None, "main", 0),
-            (GH + " pr merge 12 -R kolin-HJ/hj-plm", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-plm", None, "main", 0),
+            (GH + " pr merge 12 --repo kolin-HJ/hj-plm", atlas_https, "main", 0),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "master", 0),
+            (GH + " pr merge 12 -R kolin-HJ/Kolin-Skills", None, "staging", 0),
+            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "sandbox", 0),
+        ])
+
+    def test_kolin_hj_merge_blocks_admin_auto_api_and_chaining(self):
+        self.assert_pr_merges([
             (GH + " pr merge 12 -R kolin-HJ/hj-atlas --auto", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/Kolin-Skills --admin", None, "main", 2),
+            (GH + " pr merge 12 -R kolin-HJ/hj-brain --auto", None, "main", 2),
             (GH + " pr merge 12 -R kolin-HJ/hj-atlas --admin", None, "main", 2),
             (GH + " api -X PUT repos/kolin-HJ/hj-atlas/pulls/12/merge", None, "main", 2),
             (GH + " pr merge 12 -R kolin-HJ/hj-atlas && git push", None, "main", 2),
-            (GH + " pr merge 12 --repo kolin-HJ/hj-plm", atlas_https, "main", 2),
-            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "master", 2),
-            (GH + " pr merge 12 -R kolin-HJ/hj-atlas", None, "sandbox", 2),
-        ]
-        for command, origin, base, expected in cases:
-            with self.subTest(command=command, origin=origin, base=base):
-                self.assertEqual(self.run_pr_merge(command, base=base, origin=origin), expected)
+        ])
+
+    def test_hydrojug_may_merge_non_production_bases(self):
+        hydro_https = "https://github.com/HydroJug/hj-plm.git"
+        self.assert_pr_merges([
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "staging", 0),
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "sandbox", 0),
+            (GH + " pr merge 12 --repo HydroJug/hj-plm --squash", None, "staging", 0),
+            (GH + " pr merge 12", hydro_https, "staging", 0),
+            (GH + " pr merge 12", hydro_https, "sandbox", 0),
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "feature", 0),
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "integration", 0),
+        ])
+
+    def test_hydrojug_cannot_merge_production_bases(self):
+        hydro_https = "https://github.com/HydroJug/hj-plm.git"
+        self.assert_pr_merges([
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "main", 2),
+            (GH + " pr merge 12 -R HydroJug/hj-plm", None, "master", 2),
+            (GH + " pr merge 12", hydro_https, "main", 2),
+            (GH + " pr merge 12 -R HydroJug/hj-plm --squash", None, "Main", 2),
+            (GH + " pr merge 12 -R HYDROJUG/HJ-PLM", None, "master", 2),
+        ])
+
+    def test_other_orgs_cannot_merge_protected_bases(self):
+        atlas_https = "https://github.com/kolin-HJ/hj-atlas.git"
+        self.assert_pr_merges([
+            (GH + " pr merge 12 -R acme/app", None, "main", 2),
+            (GH + " pr merge 12 -R acme/app", None, "staging", 2),
+            (GH + " pr merge 12 -R acme/app", None, "sandbox", 2),
+            (GH + " pr merge 12 --repo other/repo", atlas_https, "main", 2),
+            (GH + " pr merge 12", "https://github.com/acme/app.git", "main", 2),
+            (GH + " pr merge 12 -R acme/app", None, "feature", 0),
+        ])
+
+    def test_pr_merge_requires_plain_command_pr_number_and_known_base(self):
+        self.assertEqual(self.run_pr_merge(GH + " pr merge 12 -R kolin-HJ/Kolin-Skills && echo x"), 2)
+        self.assertEqual(self.run_pr_merge(GH + " pr merge 12 -R HydroJug/hj-plm | cat", base="staging"), 2)
+        self.assertEqual(self.run_pr_merge(GH + " pr merge --squash -R kolin-HJ/Kolin-Skills"), 2)
+        self.assertEqual(self.run_pr_merge(GH + " pr merge -R kolin-HJ/Kolin-Skills"), 2)
+        self.assertEqual(
+            self.run_pr_merge(
+                GH + " pr merge 12 -R kolin-HJ/Kolin-Skills",
+                gh_script="#!/bin/sh\nexit 1\n",
+            ),
+            2,
+        )
+        self.assertEqual(
+            self.run_pr_merge(
+                GH + " pr merge 12 -R HydroJug/hj-plm",
+                gh_script="#!/bin/sh\necho\n",
+            ),
+            2,
+        )
 
     def test_a_read_only_search_that_mentions_pr_merge_is_allowed(self):
         self.check(PR_MERGE_MENTIONS_ALLOWED, 0)
@@ -390,6 +480,45 @@ class ForbiddenGitHookTests(unittest.TestCase):
             self.assertEqual(ag_result.returncode, 0, ag_result.stderr)
             self.assertEqual(json.loads(ag_result.stdout)["decision"], "deny")
 
+    def test_mcp_pull_request_merge_follows_repo_base_rules(self):
+        allowed = [
+            ({"number": 12, "repository": "kolin-HJ/Kolin-Skills"}, "main"),
+            ({"number": 12, "repository": "kolin-HJ/hj-atlas"}, "main"),
+            ({"number": 12, "repository": "kolin-HJ/hj-brain"}, "main"),
+            ({"number": 12, "repository": "kolin-HJ/hj-atlas"}, "staging"),
+            ({"number": 12, "repository": "HydroJug/hj-plm"}, "staging"),
+            ({"number": 12, "repository": "HydroJug/hj-plm"}, "sandbox"),
+            ({"number": 12, "repository": "HydroJug/hj-plm"}, "feature"),
+        ]
+        blocked = [
+            ({"number": 12, "repository": "HydroJug/hj-plm"}, "main"),
+            ({"number": 12, "repository": "HydroJug/hj-plm"}, "master"),
+            ({"number": 12, "repository": "acme/app"}, "main"),
+            ({"number": 12, "repository": "acme/app"}, "staging"),
+            ({"number": 12, "repository": "kolin-HJ/Kolin-Skills", "auto": True}, "main"),
+            ({"number": 12, "repository": "kolin-HJ/Kolin-Skills", "stack": True}, "main"),
+            ({"number": 12, "repository": "HydroJug/hj-plm", "auto": True}, "staging"),
+            ({"number": 12, "repository": "HydroJug/hj-plm", "stack": True}, "staging"),
+        ]
+        for tool_input, base in allowed:
+            with self.subTest(allow=tool_input, base=base):
+                self.assertEqual(self.run_mcp_merge(tool_input, base=base), 0)
+        for tool_input, base in blocked:
+            with self.subTest(block=tool_input, base=base):
+                self.assertEqual(self.run_mcp_merge(tool_input, base=base), 2)
+        self.assertEqual(
+            self.run_mcp_merge({"number": 12}, base="main", origin="https://github.com/kolin-HJ/Kolin-Skills.git"),
+            0,
+        )
+        self.assertEqual(
+            self.run_mcp_merge({"number": 12}, base="staging", origin="https://github.com/HydroJug/hj-plm.git"),
+            0,
+        )
+        self.assertEqual(
+            self.run_mcp_merge({"number": 12}, base="main", origin="https://github.com/HydroJug/hj-plm.git"),
+            2,
+        )
+
     def init_repo(self, directory, origin=None, branch="main"):
         pathlib.Path(directory).mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "init", "-q", "-b", branch, directory], check=True)
@@ -440,7 +569,7 @@ class ForbiddenGitHookTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.run_push(command, origin=brain_https, branch="main"), 2)
         self.assertEqual(
-            self.run_pr_merge(GH + " pr merge 12", base="main", origin=brain_https), 2,
+            self.run_pr_merge(GH + " pr merge 12", base="main", origin=brain_https), 0,
         )
         self.assertEqual(
             self.run_pr_merge(GH + " api -X PUT repos/kolin-HJ/hj-brain/pulls/12/merge", base="main", origin=brain_https),

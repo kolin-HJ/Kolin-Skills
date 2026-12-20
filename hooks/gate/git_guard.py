@@ -18,6 +18,7 @@ PUSH_OPTS_WITH_VALUE = {"-o", "--push-option", "--receive-pack", "--exec", "--re
 HOOK_SUBCOMMANDS = {"commit", "push", "merge", "rebase", "am", "cherry-pick", "revert"}
 MERGE_WORDS = re.compile(r"merge|automerge|auto_merge|enablePullRequestAutoMerge", re.I)
 PROTECTED_BRANCH = re.compile(r"^(main|master|staging|sandbox)$", re.I)
+PRODUCTION_BRANCH = re.compile(r"^(main|master)$", re.I)
 PROTECTED_REF = re.compile(r"(git/refs/heads/(main|master|staging|sandbox)$|branches/(main|master|staging|sandbox)(/|$))", re.I)
 REF_MUTATIONS = re.compile(r"\b(updateRefs?|deleteRef|createCommitOnBranch)\b")
 API_FIELD_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
@@ -56,7 +57,10 @@ FORBIDDEN_PUSH_MSG = "force-push, delete and mirror pushes are forbidden. Push a
 MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp__t3_code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
 ATLAS_REPO = "kolin-hj/hj-atlas"
 BRAIN_REPO = "kolin-hj/hj-brain"
-ATLAS_MERGE_SKIP = re.compile(r"(?:^|\s)--(?:auto|admin)(?:\s|=|$)")
+MERGE_SKIP_FLAGS = re.compile(r"(?:^|\s)--(?:auto|admin)(?:\s|=|$)")
+MERGE_NEEDS_KOLIN = (
+    "merging into {base} needs Kolin; it changes only through a PR that Kolin merges. Ask Kolin to merge."
+)
 
 
 class ParseError(Exception):
@@ -572,14 +576,28 @@ def pr_base_branch(cwd, pr=None, repo=None):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+def merge_needs_kolin(repo, base):
+    if not base:
+        return MERGE_NEEDS_KOLIN.format(base="an unknown base")
+    name = (repo or "").lower()
+    if name.startswith("kolin-hj/"):
+        return None
+    blocked = PRODUCTION_BRANCH.match(base) if name.startswith("hydrojug/") else PROTECTED_BRANCH.match(base)
+    if blocked:
+        return MERGE_NEEDS_KOLIN.format(base=base)
+    return None
+
+
 def check_mcp_merge(tool_input, cwd):
     if tool_input.get("auto"):
         return "auto-merge is forbidden. Ask Kolin to merge."
     pr = tool_input.get("number")
-    repo = tool_input.get("repository")
-    base = pr_base_branch(cwd, pr=pr, repo=repo)
-    if not base or PROTECTED_BRANCH.match(base):
-        return f"merging into {base or 'an unknown base'} needs Kolin; it changes only through a PR that Kolin merges. Ask Kolin to merge."
+    repo_flag = tool_input.get("repository")
+    base = pr_base_branch(cwd, pr=pr, repo=repo_flag)
+    repo = github_repo(repo_flag) if repo_flag else origin_repo(cwd)
+    reason = merge_needs_kolin(repo, base)
+    if reason:
+        return reason
     if tool_input.get("stack"):
         return "stack merge needs Kolin because it merges every open layer below this PR. Ask Kolin to merge."
     return None
@@ -617,9 +635,11 @@ def check_command(cmd, cwd):
         flagged = repo_match.group(1) if repo_match else None
         base = pr_base_branch(cwd, pr=pr_match.group(1), repo=flagged)
         repo = github_repo(flagged) if flagged else origin_repo(cwd)
-        atlas_main = repo == ATLAS_REPO and (base or "").lower() == "main" and not ATLAS_MERGE_SKIP.search(cmd)
-        if not atlas_main and (not base or PROTECTED_BRANCH.match(base)):
-            return f"merging into {base or 'an unknown base'} needs Kolin; it changes only through a PR that Kolin merges. Ask Kolin to merge."
+        if MERGE_SKIP_FLAGS.search(cmd):
+            return "auto-merge and --admin are forbidden. Ask Kolin to merge."
+        reason = merge_needs_kolin(repo, base)
+        if reason:
+            return reason
     else:
         auto = run_check(gh_auto_flag)
         if auto or (auto is None and re.search(r"--auto(?:\s|$)", cmd, re.I) and re.search(r"gh\s", cmd, re.I)):
