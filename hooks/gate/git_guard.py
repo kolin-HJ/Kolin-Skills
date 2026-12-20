@@ -55,6 +55,7 @@ DANGEROUS_PUSH_PREFIX = ("--for", "--de", "--m", "--pru")
 FORBIDDEN_PUSH_MSG = "force-push, delete and mirror pushes are forbidden. Push a new commit to a work branch instead."
 MCP_MERGE_TOOLS = {"mcp__t3-code__pull_request_merge", "mcp__t3_code__pull_request_merge", "mcp_t3-code_pull_request_merge"}
 ATLAS_REPO = "kolin-hj/hj-atlas"
+BRAIN_REPO = "kolin-hj/hj-brain"
 ATLAS_MERGE_SKIP = re.compile(r"(?:^|\s)--(?:auto|admin)(?:\s|=|$)")
 
 
@@ -410,20 +411,40 @@ def forbidden_push_guard(cwd):
                 continue
             positionals.append(arg)
             i += 1
+        repo_dir = git_target(words, state["cwd"])
+        branch = subprocess.run(["git", "-C", repo_dir, "rev-parse", "--abbrev-ref", "HEAD"],
+                                text=True, capture_output=True).stdout.strip()
+        if positionals:
+            repo = remote_repo(repo_dir, positionals[0])
+        else:
+            try:
+                configured = subprocess.run(
+                    ["git", "-C", repo_dir, "config", "--get", f"branch.{branch}.remote"],
+                    text=True, capture_output=True, timeout=20,
+                )
+            except (subprocess.TimeoutExpired, OSError):
+                configured = None
+            remote = configured.stdout.strip() if configured is not None and configured.returncode == 0 else ""
+            repo = remote_repo(repo_dir, remote) if remote else origin_repo(repo_dir)
+        allowed = False
         refspecs = positionals[1:] if len(positionals) > 1 else []
         for refspec in refspecs:
             if refspec.startswith(("+", ":")):
                 return FORBIDDEN_PUSH_MSG
             dest = push_destination(refspec)
+            if dest.lower() == "main" and repo == BRAIN_REPO:
+                allowed = True
+                continue
             if PROTECTED_BRANCH.match(dest):
                 return (
                     f"pushing to {dest} is forbidden; it changes only through a PR. "
                     f"To create a missing one, use gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/{dest} -f sha=<sha>, "
                     "which GitHub rejects if it exists"
                 )
-        repo_dir = git_target(words, state["cwd"])
-        branch = subprocess.run(["git", "-C", repo_dir, "rev-parse", "--abbrev-ref", "HEAD"],
-                                text=True, capture_output=True).stdout.strip()
+        if not refspecs and repo == BRAIN_REPO and branch.lower() == "main":
+            allowed = True
+        if allowed:
+            return False
         if PROTECTED_BRANCH.match(branch):
             return f"pushing while on {branch} is forbidden; it changes only through a PR. Switch to a work branch, then push."
         return False
@@ -511,6 +532,19 @@ def github_repo(value):
     if len(parts) >= 2:
         return f"{parts[-2]}/{parts[-1]}".lower()
     return ""
+
+
+def remote_repo(cwd, remote):
+    if not remote:
+        return ""
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd or ".", "remote", "get-url", remote],
+            text=True, capture_output=True, timeout=20,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return github_repo(remote)
+    return github_repo(result.stdout.strip() if result.returncode == 0 else remote)
 
 
 def origin_repo(cwd):
