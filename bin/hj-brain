@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+
+WORKSPACE = pathlib.Path("/workspace/brain")
+CLONE = "kolin-HJ/hj-brain"
+CLONE_URL = "https://github.com/kolin-HJ/hj-brain.git"
+TTL = 15 * 60
+PULL_TIMEOUT = 5
+STAMP = "hj-brain-pulled"
+
+
+def git_env(env):
+    return {key: value for key, value in env.items() if not key.startswith("GIT_")}
+
+
+def brain_dir(env, home=None, workspace=WORKSPACE):
+    override = env.get("HJ_BRAIN_DIR", "").strip()
+    if override:
+        return pathlib.Path(override).expanduser()
+    if workspace.is_dir():
+        return workspace
+    return pathlib.Path(home or pathlib.Path.home()) / "hj-brain"
+
+
+def pull_ttl(env):
+    raw = env.get("HJ_BRAIN_PULL_TTL")
+    if raw in (None, ""):
+        return TTL
+    try:
+        value = int(raw)
+    except ValueError:
+        return TTL
+    return value if value >= 0 else TTL
+
+
+def git(root, env, *args, timeout=None):
+    return subprocess.run(
+        ["git", "-C", str(root), *args], env=git_env(env),
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=timeout,
+    )
+
+
+def command_name(args):
+    return next((arg for arg in args if not arg.startswith("-")), None)
+
+
+def marker_mtime(root):
+    times = []
+    for name in ("FETCH_HEAD", STAMP):
+        path = root / ".git" / name
+        try:
+            times.append(path.stat().st_mtime)
+        except OSError:
+            pass
+    return max(times) if times else None
+
+
+def ensure_clone(root, env):
+    if root.exists():
+        return None
+    try:
+        root.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        return f"hj-brain: cannot create {root.parent}: {error}"
+    gh = shutil.which("gh")
+    if gh and subprocess.run(
+        [gh, "auth", "status"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0:
+        cmd = [gh, "repo", "clone", CLONE, str(root)]
+    else:
+        git_bin = shutil.which("git")
+        if git_bin is None:
+            return f"hj-brain: git is missing; install git or set HJ_BRAIN_DIR to an existing {CLONE} clone"
+        cmd = [git_bin, "clone", CLONE_URL, str(root)]
+    try:
+        result = subprocess.run(
+            cmd, env=git_env(env), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            text=True, timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return f"hj-brain: could not clone {CLONE} into {root}; check network and gh auth login"
+    if result.returncode:
+        return f"hj-brain: could not clone {CLONE} into {root}; check network and gh auth login"
+    return None
+
+
+def maybe_pull(root, args, env):
+    if env.get("HJ_BRAIN_NO_PULL") == "1" or command_name(args) == "sync":
+        return
+    if not (root / ".git").exists():
+        return
+    try:
+        status = git(root, env, "status", "--porcelain", timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    if status.returncode or status.stdout.strip():
+        return
+    ttl = pull_ttl(env)
+    mtime = marker_mtime(root)
+    if ttl > 0 and mtime is not None and (time.time() - mtime) < ttl:
+        return
+    try:
+        git(root, env, "pull", "--ff-only", "--quiet", timeout=PULL_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    stamp = root / ".git" / STAMP
+    if stamp.parent.is_dir():
+        try:
+            stamp.write_bytes(b"")
+        except OSError:
+            pass
+
+
+def main(argv=None, env=None):
+    env = os.environ if env is None else env
+    args = sys.argv[1:] if argv is None else list(argv)
+    root = brain_dir(env)
+    problem = ensure_clone(root, env)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    maybe_pull(root, args, env)
+    cli = root / "bin/brain"
+    if not os.path.isfile(cli):
+        print(f"hj-brain: missing {cli}; clone {CLONE} into {root} or set HJ_BRAIN_DIR", file=sys.stderr)
+        return 1
+    os.execv(cli, [str(cli), *args])
+    return 127
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as error:
+        print(f"hj-brain: {error}", file=sys.stderr)
+        sys.exit(127)

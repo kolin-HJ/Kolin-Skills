@@ -158,6 +158,7 @@ A skill starts in one of three ways:
 | `council` | ⌨️ "council" | Gets a review from four model families at once (Claude, GPT, Muse and Grok), with one re-review after fixes. Adapted from [tstack](https://github.com/t3dotgg/tstack) (MIT) |
 | `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. Policy sends a blueprint build here |
 | `hydrojug-untangle` | ⌨️ `/hydrojug-untangle` | Untangles only the files I name or the current diff, never the whole repo. Inspired by [caldoai `untangle-codebase`](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md) (MIT) |
+| `hj-brain` | 💬 | Queries HydroJug architecture, contracts and business rules through the `hj-brain` CLI |
 
 **The method** is the global policy. pstack stays vendored. `apply` auto-starts only `architect`, `how`, `statechart` and `thermo-nuclear-code-quality-review`. Other pstack and cursor-team-kit skills stay in `~/.agents/vendor/cursor-plugins/` and are read by path.
 
@@ -275,6 +276,7 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 | `pglite-replay [root]` | Replays `supabase/migrations`, then `supabase/tests`, into an in-memory PGlite database |
 | `wait-ready --port\|--url\|--file\|--pid-exit` | Waits for readiness. For one isolated foreground server use [managed verification](docs/workflows.md#managed-verification) |
 | `gate-run [--] <cmd>` | Runs a gate/test command, preserves the exit code and caps displayed diagnostics at 8,000 characters. Summaries link to the full private `/tmp/gate-*.log` |
+| `hj-brain` | Resolves the hj-brain clone, fast-forwards a stale clean copy, and runs `bin/brain` |
 | `agent-browser-guard <args>` | Runs `agent-browser` for Codex outside its sandbox, with a fixed list of safe commands |
 
 </details>
