@@ -390,6 +390,77 @@ class ForbiddenGitHookTests(unittest.TestCase):
             self.assertEqual(ag_result.returncode, 0, ag_result.stderr)
             self.assertEqual(json.loads(ag_result.stdout)["decision"], "deny")
 
+    def init_repo(self, directory, origin=None, branch="main"):
+        pathlib.Path(directory).mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", "-b", branch, directory], check=True)
+        subprocess.run(["git", "-C", directory, "-c", "user.email=t@t", "-c", "user.name=t",
+                        "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        if origin is not None:
+            subprocess.run(["git", "-C", directory, "remote", "add", "origin", origin], check=True)
+
+    def run_push(self, command, origin=None, branch="main"):
+        with tempfile.TemporaryDirectory() as directory:
+            self.init_repo(directory, origin=origin, branch=branch)
+            return run_hook(command, directory).returncode
+
+    def test_brain_may_push_to_main_without_force(self):
+        brain_https = "https://github.com/kolin-HJ/hj-brain.git"
+        brain_ssh = "git@github.com:kolin-HJ/hj-brain.git"
+        commands = [
+            GIT + " push -u origin main",
+            GIT + " push origin main",
+            GIT + " push origin HEAD:main",
+            GIT + " push",
+        ]
+        for origin in (brain_https, brain_ssh):
+            for command in commands:
+                with self.subTest(command=command, origin=origin):
+                    self.assertEqual(self.run_push(command, origin=origin, branch="main"), 0)
+        with tempfile.TemporaryDirectory() as directory:
+            brain = str(pathlib.Path(directory, "brain"))
+            other = str(pathlib.Path(directory, "other"))
+            self.init_repo(brain, origin=brain_https)
+            pathlib.Path(other).mkdir()
+            self.assertEqual(run_hook(GIT + " -C " + brain + " push -u origin main", other).returncode, 0)
+
+    def test_brain_still_blocks_force_delete_and_other_protected_branches(self):
+        brain_https = "https://github.com/kolin-HJ/hj-brain.git"
+        blocked = [
+            GIT + " push --force origin main",
+            GIT + " push -f origin main",
+            GIT + " push origin +main",
+            GIT + " push origin :main",
+            GIT + " push --delete origin main",
+            GIT + " push origin staging",
+            GIT + " push origin master",
+            GIT + " push https://github.com/HydroJug/hj-plm.git main",
+            GIT + " push --no-verify origin main",
+        ]
+        for command in blocked:
+            with self.subTest(command=command):
+                self.assertEqual(self.run_push(command, origin=brain_https, branch="main"), 2)
+        self.assertEqual(
+            self.run_pr_merge(GH + " pr merge 12", base="main", origin=brain_https), 2,
+        )
+        self.assertEqual(
+            self.run_pr_merge(GH + " api -X PUT repos/kolin-HJ/hj-brain/pulls/12/merge", base="main", origin=brain_https),
+            2,
+        )
+
+    def test_other_repos_still_cannot_push_to_main(self):
+        command = GIT + " push -u origin main"
+        origins = [
+            "https://github.com/HydroJug/hj-plm.git",
+            "https://github.com/kolin-HJ/hj-atlas.git",
+            "https://github.com/kolin-HJ/Kolin-Skills.git",
+        ]
+        for origin in origins:
+            with self.subTest(origin=origin):
+                self.assertEqual(self.run_push(command, origin=origin, branch="main"), 2)
+        with tempfile.TemporaryDirectory() as directory:
+            self.init_repo(directory)
+            self.assertEqual(run_hook(command, directory).returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
