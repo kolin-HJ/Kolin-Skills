@@ -85,6 +85,7 @@ LINKS = {
     "bin/disk-cleanup": [".local/bin/disk-cleanup"],
     "bin/wait-ready": [".local/bin/wait-ready"],
     "bin/gate-run": [".local/bin/gate-run"],
+    "bin/hj-brain": [".local/bin/hj-brain"],
 }
 MERGED_JSON = {
     "claude/settings.json": [".claude/settings.json"],
