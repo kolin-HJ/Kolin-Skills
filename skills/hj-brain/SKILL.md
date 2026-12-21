@@ -1,6 +1,6 @@
 ---
 name: hj-brain
-description: Query HydroJug architecture, contracts, schemas and business rules via hj-brain. Use when working on HydroJug apps, fields, contracts, schemas or rules.
+description: Query HydroJug architecture, contracts, schemas and business rules via hj-brain. Use before editing HydroJug schemas, sync contracts, BigQuery tables or business logic, and when working on HydroJug apps, fields or rules.
 ---
 
 # hj-brain
@@ -32,4 +32,4 @@ hj-brain ui [--port 4180] [--no-open]                      # 127.0.0.1 browser: 
 
 **Namespaces:** `work/hydrojug/`, `work/other/`, `personal/` (health, finance, vehicles, projects, notes). `personal/` is isolated from `work/` unless a node lists `cross_namespace`. Never put secrets or PII in any namespace; `validate` rejects them.
 
-When code and a rule disagree, verify against `staging` and surface the conflict. Do not guess.
+When code and a rule disagree, verify against `staging` and surface the conflict. Do not guess. Record drift or a new business rule with `hj-brain propose`; never verify Layer 2 yourself.
