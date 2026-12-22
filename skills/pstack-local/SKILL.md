@@ -5,7 +5,7 @@ description: Map Cursor tools and route coding handoffs. Use for investigation, 
 
 # Local pstack
 
-Read only the relevant skill under `~/.agents/vendor/cursor-plugins/{pstack,cursor-team-kit}/skills/<name>/SKILL.md`. Use `how` for walkthroughs and `structure-review` for blueprints and first slices.
+Read only the relevant skill under `~/.agents/vendor/cursor-plugins/{pstack,cursor-team-kit}/skills/<name>/SKILL.md`. Use `how` for walkthroughs and `structure-review` per [its route](../../docs/workflows.md#structure).
 
 | pstack | Here |
 |---|---|
