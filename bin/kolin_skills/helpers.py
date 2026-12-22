@@ -153,7 +153,8 @@ def merge_settings(current, wanted, roots):
             merged[key] = value
     merged.pop("outputStyle", None)
     if "skillOverrides" in merged:
-        merged["skillOverrides"] = {name: level for name, level in merged["skillOverrides"].items() if name not in DROPPED_SKILLS}
+        retired = DROPPED_SKILLS - wanted.get("skillOverrides", {}).keys()
+        merged["skillOverrides"] = {name: level for name, level in merged["skillOverrides"].items() if name not in retired}
     return merged
 
 
