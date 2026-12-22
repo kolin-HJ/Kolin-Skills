@@ -101,7 +101,7 @@ def busy_roots(roots, ignore_pids=frozenset()):
             pid = int(line[1:])
         elif line.startswith("c"):
             command = line[1:]
-        elif line.startswith("n") and pid not in ignore_pids and not command.startswith(("supabase", "postgres", ".postgres")):
+        elif line.startswith("n") and pid not in ignore_pids and not command.startswith(("supabase", "postgres", ".postgres", "chrome_crashpad")):
             busy.update(root for root in roots if line[1:] == root or line[1:].startswith(root + "/"))
     return busy
 
@@ -112,14 +112,15 @@ def stacks(stop, idle_hours):
         stack["transcript_hours"] = hours_since_transcript(stack["root"])
         stack["idle"] = is_idle(stack, idle_hours)
     idle = [stack for stack in found if stack["idle"]]
-    busy = busy_roots({stack["root"] for stack in idle}) if stop and idle else set()
+    table = process_table() if stop and idle else []
+    browsers = process_tree(table, {pid for pid, ppid, command in table if ppid == 1 and " --headless" in command})
+    busy = busy_roots({stack["root"] for stack in idle}, browsers) if stop and idle else set()
     for stack in found:
         transcript = "none" if stack["transcript_hours"] is None else f"{stack['transcript_hours']:.1f}h ago"
         print(f"{'idle' if stack['idle'] else 'keep'}  {stack['root']}  started {stack['started'].astimezone():%Y-%m-%d %H:%M}  transcript {transcript}")
     print(f"{len(found)} running, {len(idle)} idle")
     if not stop:
         return 0
-    table = process_table() if idle else []
     querying = {stack["root"] for stack in idle if serving_query(STACKS_DIR / stack["id"], table)}
     for stack in idle:
         if stack["root"] in busy:

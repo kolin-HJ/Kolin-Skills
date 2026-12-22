@@ -159,6 +159,17 @@ class StacksTests(unittest.TestCase):
         self.assertFalse(self.signalled("a1"))
         self.assertTrue(self.signalled("a2"))
 
+    def test_a_leftover_headless_browser_does_not_keep_an_idle_stack_alive(self):
+        self.stack("a1", 30)
+        self.stack("a2", 30, root="/work/other")
+        self.table_lines += ["800 1 /Applications/Google Chrome --headless=new --remote-debugging-port=0", "801 800 Google Chrome Helper", "802 1 /Applications/chrome_crashpad_handler",
+                             "900 1 /Applications/Google Chrome --remote-debugging-port=0"]
+        self.lsof_out = f"p800\ncGoogle Chrome\nn{self.checkout}\np801\ncGoogle Chrome Helper\nn{self.checkout}\np802\ncchrome_crashpad_\nn{self.checkout}\np900\ncGoogle Chrome\nn/work/other\n"
+        result = self.run_cli("--stop")
+        self.assertTrue(self.signalled("a1"), result.stdout)
+        self.assertIn("skipped: a process works in /work/other", result.stdout)
+        self.assertFalse(self.signalled("a2"))
+
     def test_stack_serving_a_query_is_kept_and_idle_connections_do_not_count(self):
         self.stack("a1", 30)
         self.stack("a2", 30, root="/work/other")
