@@ -116,6 +116,13 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self.run_cli("apply").returncode, 0)
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
+    def test_every_managed_skill_override_reaches_home(self):
+        wanted = json.loads((self.repo / "claude/settings.json").read_text())["skillOverrides"]
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        merged = json.loads((self.home / ".claude/settings.json").read_text())["skillOverrides"]
+        self.assertEqual(merged, wanted)
+
     def test_foreign_hooks_and_settings_survive_while_managed_ones_are_replaced(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir(parents=True)
