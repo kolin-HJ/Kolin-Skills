@@ -12,7 +12,7 @@ In T3 inspect `orchestrator_capabilities` first. Include a Muse search when need
 
 | Family | Preferred seat | High effort option |
 |---|---|---|
-| Claude | Opus 5.5, personal then work | effort |
+| Claude | Newest Opus listed, personal then work | effort |
 | OpenAI | GPT-6.3 Astra through Codex | reasoningEffort |
 | Muse | Muse Wonder 1.0 through Cursor only | reasoning_effort |
 | Grok | Grok 4.7 through Grok or Cursor, fast mode off | reasoningEffort or Cursor reasoning_effort |
