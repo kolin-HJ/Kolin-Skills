@@ -18,7 +18,7 @@ Explicit invocation only. Kolin may be away. Resume the task or PR at the first 
 ## Work
 
 1. Read the request and repo guidance. Identify the base, current head and observable result. Use the matching pstack playbook and `pstack-local` as needed. Keep one owner for each task.
-2. Build the smallest complete change. Exercise the real behavior. Inspect the diff, remove unrelated changes and run `diff-audit <base>`. Fix blocks or explain permitted exceptions in the PR.
+2. Build the smallest complete change. Exercise the real behavior. Inspect the diff, remove unrelated changes and run `diff-audit <base>`. Fix blocks or explain permitted exceptions in the PR. Check the diff against the [structure route](../../docs/workflows.md#structure).
 3. Prove the final change. Run required gates, including hooks. Reuse results only for the same tree, base, inputs and environment. A later edit invalidates affected proof. A changed base requires a new comparison. Never skip a required gate.
 4. Use the repo template or `pr-body <base> --feature NAME=PATHS`. Under `## Verification` give each command and observed result as `Ran:` or explain `Not run: <check>, because <why>`. Include the tested SHA and artifact links. Apply `ui-bar` to UI changes.
 5. Use one fresh read-only senior-reviewer on the final diff over 300 lines or any release. Send the request, base and head, evidence paths and PR draft without the builder's reasoning. On Codex use `fork_turns="none"`. Reserve interrogate for high risk or explicit asks. Recheck changed code once after fixes. A check completing on unchanged code needs no new reviewer.

@@ -116,6 +116,13 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self.run_cli("apply").returncode, 0)
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
+    def test_every_managed_skill_override_reaches_home(self):
+        wanted = json.loads((self.repo / "claude/settings.json").read_text())["skillOverrides"]
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        self.assertEqual(self.run_cli("apply").returncode, 0)
+        merged = json.loads((self.home / ".claude/settings.json").read_text())["skillOverrides"]
+        self.assertEqual(merged, wanted)
+
     def test_foreign_hooks_and_settings_survive_while_managed_ones_are_replaced(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir(parents=True)
@@ -123,6 +130,7 @@ class ApplyTests(unittest.TestCase):
         settings.write_text(json.dumps({
             "permissions": {"allow": ["Bash(ls)"]},
             "env": {"MINE": "1"},
+            "outputStyle": "STE Visual",
             "hooks": {
                 "SessionStart": [{"matcher": "*", "hooks": [{"type": "command", "command": "bash herdr.sh session"}]}],
                 "PostToolUse": [{"matcher": "Write|Edit", "hooks": [{"type": "command", "command": f"python3 '{legacy}'"}]}],
@@ -133,6 +141,7 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(merged["permissions"], {"allow": ["Bash(ls)"]})
         self.assertEqual(merged["env"]["MINE"], "1")
         self.assertEqual(merged["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "sonnet")
+        self.assertNotIn("outputStyle", merged)
         self.assertIn("herdr.sh", json.dumps(merged["hooks"]["SessionStart"]))
         post = json.dumps(merged["hooks"]["PostToolUse"])
         self.assertNotIn(legacy, post)

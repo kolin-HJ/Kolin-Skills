@@ -43,6 +43,20 @@ Show the user outcome, the best design from scratch, the smallest viable change,
 
 For a new UI screen, before locking the blueprint, list the ten most common designs and ignore them. In a scratch worktree, build three to five rough throwaway variants behind one local development switcher (entropy switcher). After the user picks one, delete the switcher and the unused variants. Ship the chosen direction in small slices. Throwaway variants never merge.
 
+## Structure
+
+A blueprint and its first slice get a `structure-review`. Any other diff gets one only when it does one of these:
+
+- **Owner.** Adds a writer for stored state that another module already writes, or moves who writes it.
+- **Boundary.** Makes one module import another in a new direction, or moves a rule from one module to another.
+- **Path.** Adds a second way to carry out a task that already has one.
+
+Answer from the diff and one search for existing writers. Line count, file count and repeated code are not triggers. With no trigger, move on without a note.
+
+Run one structure pass per diff, before the final proof. When `senior-reviewer` will run, put the trigger in its brief, and its structure pass is the one. Otherwise read the skill and run it yourself, with no subagent. Reuse a pass while its code is unchanged. After fixes, recheck only the changed code, once.
+
+Record the result under `## Verification` in the PR, for example: `Structure: second writer of request status. Fixed: bulk accept now calls decideRequest. Stays: two grace periods, because contracts and payment terms change apart.` The line is a record, not a gate.
+
 ## Brief
 
 Give the original request, owned files, constraints, observed result that proves success and exclusions. Keep small or sequential tasks with one builder. Use a script for mechanical work. Delegate only a substantial independent unit with disjoint files, proof and useful concurrent work. Budget handoff and integration time. Report unresolved risks directly. Reserve cross-model opinions for an explicit council request. Keep mandatory reviews. Start independent review without the builder's conversation. Provide base, head, PR draft and evidence locations. Separate the code verdict from outstanding checks.

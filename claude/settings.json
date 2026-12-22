@@ -10,9 +10,11 @@
   "enabledPlugins": {
     "code-simplifier@claude-plugins-official": false,
     "mattpocock-skills@claude-plugins-official": false,
-    "cc-plugin-you-should-know@builtin": true
+    "cc-plugin-you-should-know@builtin": true,
+    "cowork-plugin-management@synced": false,
+    "data@synced": false,
+    "productivity@synced": false
   },
-  "outputStyle": "STE Visual",
   "tui": "fullscreen",
   "theme": "dark",
   "remoteControlAtStartup": true,
@@ -181,9 +183,12 @@
     "anthropic-skills:morning": "user-invocable-only",
     "anthropic-skills:import-memory": "user-invocable-only",
     "anthropic-skills:deep-research": "user-invocable-only",
+    "anthropic-skills:skill-creator": "user-invocable-only",
     "claude-approvals": "user-invocable-only",
+    "code-review": "user-invocable-only",
     "full-send": "user-invocable-only",
     "hydrojug-untangle": "user-invocable-only",
+    "loop": "user-invocable-only",
     "schedule": "user-invocable-only",
     "workflow-authoring": "user-invocable-only",
     "dataviz": "name-only",
@@ -204,20 +209,6 @@
     "anthropic-skills:netsuite-owasp-secure-coding": "user-invocable-only",
     "anthropic-skills:netsuite-sdf-project-documentation": "user-invocable-only",
     "anthropic-skills:netsuite-ai-connector-instructions": "user-invocable-only",
-    "anthropic-skills:netsuite-suitescript-records-reference": "user-invocable-only",
-    "cowork-plugin-management:create-cowork-plugin": "user-invocable-only",
-    "cowork-plugin-management:cowork-plugin-customizer": "user-invocable-only",
-    "data:data-context-extractor": "user-invocable-only",
-    "data:validate-data": "user-invocable-only",
-    "data:write-query": "user-invocable-only",
-    "data:build-dashboard": "user-invocable-only",
-    "data:explore-data": "user-invocable-only",
-    "data:sql-queries": "user-invocable-only",
-    "data:create-viz": "user-invocable-only",
-    "data:data-visualization": "user-invocable-only",
-    "data:statistical-analysis": "user-invocable-only",
-    "productivity:update": "user-invocable-only",
-    "productivity:memory-management": "user-invocable-only",
-    "productivity:start": "user-invocable-only"
+    "anthropic-skills:netsuite-suitescript-records-reference": "user-invocable-only"
   }
 }

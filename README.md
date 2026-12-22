@@ -44,7 +44,7 @@ It is built on [pstack](https://github.com/cursor/plugins), Lauren Tan's method 
 | 🧰 **Skills** | `skills/` | Extra know-how an agent loads when a task needs it, such as running a local database or writing release notes |
 | **Subagents** | `agents/` | Helper agents the main agent can start: a builder and a reviewer |
 | 🛡️ **Hooks** | `hooks/` | Small scripts that run around each agent action. They block risky actions and lint changed code |
-| ⚙️ **Tool settings** | `claude/`, `codex/`, `cursor/`, `antigravity/` | Each tool's managed settings, hook wiring, status line and reply style |
+| ⚙️ **Tool settings** | `claude/`, `codex/`, `cursor/`, `antigravity/` | Each tool's managed settings, hook wiring and status line |
 | 📦 **Third-party pins** | `upstream/` | Git pins in `upstream/vendor.json` and CLIs in `upstream/tools.json` at exact versions. The `skills` CLI (`npx skills`) and the skill packs it installs are not pinned and float to latest. They are installed, never copied in |
 | 🧪 **Gate** | `bin/`, `tests/`, `.githooks/` | The `kolin-skills` CLI, small helper CLIs, and the tests that must pass before a push |
 | 📚 **Docs** | `docs/` | How to keep a machine on `main`, how to check other repos for drift, workflow templates, and the consumer-gate recipe |
@@ -100,7 +100,7 @@ Ask for the outcome in plain words, such as "fix the redirect bug on login". The
 3. Open a PR with the tested commit, evidence and remaining gaps. For unattended follow-through say **full send** once. The agent handles in-scope fixes and watches checks until ready or blocked.
 4. I review and merge. See [examples of short handoffs](docs/workflows.md#handoff-examples).
 
-Proof on the real running app comes first. A build over about 10 files, or one that adds a lifecycle, shows a blueprint first; `structure-review` reads it and the first slice, and the slice waits for a yes before builders copy. Spawn `senior-reviewer` on a PR over about 300 changed lines and on each release as a structural diff. A structure finding blocks a staging merge. `interrogate` stays high-risk-only (auth, money, data deletion) or when I ask.
+Proof on the real running app comes first. A build over about 10 files, or one that adds a lifecycle, shows a blueprint first; `structure-review` reads it and the first slice, and the slice waits for a yes before builders copy. A smaller diff gets a structure pass only when it adds a second writer, crosses a module boundary in a new direction or adds a second path for one task ([route](docs/workflows.md#structure)). Spawn `senior-reviewer` on a PR over about 300 changed lines and on each release as a structural diff. A structure finding blocks a staging merge. `interrogate` stays high-risk-only (auth, money, data deletion) or when I ask.
 
 **What the agent does alone, and what waits for my yes:**
 
@@ -127,7 +127,7 @@ Hooks block an action and tell the agent why and what to do instead. They do not
 
 | 🚫 Blocked | Why |
 |---|---|
-| Push to `main`, `master`, `staging`, `sandbox`; force push; `--no-verify`; auto-merge; API merges | Protected branches change only through a PR, and a merge into any of them needs me. Plain `gh pr merge` into main on kolin-HJ/hj-atlas is the exception. An agent may create a missing protected branch with `gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/staging -f sha=<sha>`; GitHub rejects it if the branch exists. Moving or deleting one through the API is blocked |
+| Push to `main`, `master`, `staging`, `sandbox`; force push; `--no-verify`; auto-merge; API merges | Protected branches change only through a PR. On kolin-HJ repos, a plain `gh pr merge` into any known base is allowed. On HydroJug repos, a merge into a non-production base is allowed; a merge into `main` or `master` needs me. A merge into a protected branch on any other repo needs me. A non-force push to main on kolin-HJ/hj-brain is also allowed. An agent may create a missing protected branch with `gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/staging -f sha=<sha>`; GitHub rejects it if the branch exists. Moving or deleting one through the API is blocked |
 | Reading a `.env` file | Secrets stay out of the agent's context. `.env.example` stays readable |
 | Starting a database in Docker | Agents use the native Supabase CLI instead (see `local-supabase`) |
 | Marking a PR ready with no `## Verification`, or with a reward hack such as a skipped test | The PR goes back to draft, so a PR with no proof does not reach me |
@@ -156,8 +156,9 @@ A skill starts in one of three ways:
 | `user-notes` | ⌨️ "release notes for PR 42" | Asks which format I want (text, graphic or video), then writes short release notes for users |
 | `explainer` | ⌨️ "explain this PR visually" | Builds a one-page HTML explainer, only when asked |
 | `council` | ⌨️ "council" | Gets a review from four model families at once (Claude, GPT, Muse and Grok), with one re-review after fixes. Adapted from [tstack](https://github.com/t3dotgg/tstack) (MIT) |
-| `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. Policy sends a blueprint build here |
+| `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. The [structure route](docs/workflows.md#structure) sends blueprints and risky diffs here |
 | `hydrojug-untangle` | ⌨️ `/hydrojug-untangle` | Untangles only the files I name or the current diff, never the whole repo. Inspired by [caldoai `untangle-codebase`](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md) (MIT) |
+| `hj-brain` | 💬 | Queries HydroJug architecture, contracts and business rules through the `hj-brain` CLI |
 
 **The method** is the global policy. pstack stays vendored. `apply` auto-starts only `architect`, `how`, `statechart` and `thermo-nuclear-code-quality-review`. Other pstack and cursor-team-kit skills stay in `~/.agents/vendor/cursor-plugins/` and are read by path.
 
@@ -198,7 +199,7 @@ Claude Code gets everything. The other tools get what they can support.
 | PR proof check | ✅ | ✅ | — | — | — |
 | Bash guard (green merge checks, no Docker DB) | ✅ | ✅ | — | — | — |
 | Lint on changed lines | ✅ | ✅ | ✅ | — | — |
-| Other hooks, status line, reply style | ✅ | — | — | — | — |
+| Other hooks, status line | ✅ | — | — | — | — |
 | Updates itself at session start | ✅ | ✅ | — | — | ✅ |
 
 **Staying up to date.** Claude Code, Codex and Antigravity run `kolin-skills pull` when a session starts. It fast-forwards the clone to `origin/main` and re-links home. Cursor and Grok Bot have no session-start hook, so they keep whatever the last `apply` linked. To update any machine by hand, follow [`docs/stay-on-main.md`](docs/stay-on-main.md). When an update moves a third-party pin, run `kolin-skills upstream`.
@@ -242,7 +243,7 @@ Rules that keep it working on every machine:
 | `claude/settings.json` | Merged into `~/.claude/settings.json`. Only the keys in this file are managed |
 | `codex/hooks.json`, `cursor/hooks.json`, `antigravity/hooks.json` | Merged into each tool's `hooks.json` (including each T3 Code Antigravity provider's `config/hooks.json`) |
 | `codex/rules/agent-tools.rules` | `~/.codex/rules/` (runs `agent-browser-guard` outside the sandbox, asks before each `agent-desktop` call) |
-| `claude/statusline.sh`, `claude/output-styles/` | `~/.claude/` (status line and the STE Visual reply style) |
+| `claude/statusline.sh` | `~/.claude/` (status line) |
 | `bin/*` CLIs | `~/.local/bin` |
 
 `apply` is safe to run again and again. If it replaces a real file, it saves the old one in `~/.kolin-skills/backup/`. Edits to existing files are live at once. A new, renamed or deleted skill or agent needs `apply`. In this clone, git hooks run `apply` after `pull`, `checkout` and `rebase`.
@@ -269,12 +270,13 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 | `pr-body <base> --feature NAME=PATHS` | Prints a one-screen PR body skeleton: a line per feature with its size, Check these and Verification |
 | `diff-audit <base>` | Flags reward hacks and slop in a diff: skipped tests, edited assertions, comments, new dependencies, growth in `AGENTS.md` |
 | `feature-budget` | Counts each feature's files and lines against the plan's budget. A feature is a `features/<name>/` folder or a plan entry with `paths`. Report only, except `--base <ref>`, which fails when a feature over twice its budget grew since that ref |
-| `context-audit --scorecard runs.csv` | [Compare verified outcomes](docs/maintain.md#personal-scorecard) by task and model profile, including failed spend, review yield and recurring corrections. |
+| `context-audit --scorecard runs.csv` | Compare verified outcomes by task and model profile, including failed spend, review yield and recurring corrections. |
 | `context-audit` | Claude usage by session with `--sessions` or `--window START END`. For Codex use `--codex START END` with inclusive UTC response dates. Add `--thread ID` to isolate one Codex session and its recorded descendants. Both Codex homes and archives count once per response ID. Shows role, model, effort, cached input, reasoning output and recorded nonzero command exits. Logs without response records give no token totals. No prompts, command text or dollar estimates are printed by this mode. |
 | `disk-cleanup` | Dry run by default. Reports, and with `--apply` removes, merged git worktrees (`git worktree remove`, never forced), unmerged ones idle over 7 days (the branch stays), orphaned local Supabase stacks, `.next` build caches in worktrees idle over 24 hours, and npm, pnpm, turbo and Docker caches. `--only <step>` runs one step, `--worktree-owner t3|codex|claude` limits which agent worktrees it may remove, and `--once-a-day` skips a run when one finished in the last 24 hours. SessionStart runs it once a day in the background (see `claude/settings.json`); it removes only Claude subagent worktrees and leaves T3 and Codex worktrees to those apps, which know when a thread is closed. `--scan DIR` adds repos, `--json` prints rows. Writes `~/.kolin-skills/disk-cleanup.json` |
 | `pglite-replay [root]` | Replays `supabase/migrations`, then `supabase/tests`, into an in-memory PGlite database |
 | `wait-ready --port\|--url\|--file\|--pid-exit` | Waits for readiness. For one isolated foreground server use [managed verification](docs/workflows.md#managed-verification) |
 | `gate-run [--] <cmd>` | Runs a gate/test command, preserves the exit code and caps displayed diagnostics at 8,000 characters. Summaries link to the full private `/tmp/gate-*.log` |
+| `hj-brain` | Resolves the hj-brain clone, fast-forwards a stale clean copy, and runs `bin/brain` |
 | `agent-browser-guard <args>` | Runs `agent-browser` for Codex outside its sandbox, with a fixed list of safe commands |
 
 </details>
@@ -284,7 +286,7 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 
 | Hook | Tools | What it does |
 |---|---|---|
-| `gate/git_guard.py hook` | Claude Code, Codex, Antigravity | Blocks pushes to protected branches, PR merges (shell and T3 MCP `pull_request_merge`) into `main`, `master`, `staging` and `sandbox` (plain `gh pr merge` into main on kolin-HJ/hj-atlas is allowed), force push, `--no-verify`, auto-merge, and edits to hook files |
+| `gate/git_guard.py hook` | Claude Code, Codex, Antigravity | Blocks pushes to protected branches, PR merges (shell and T3 MCP `pull_request_merge`) into HydroJug `main`/`master` and into protected bases on other orgs (kolin-HJ may merge any known base; HydroJug may merge non-production bases; a non-force push to main on kolin-HJ/hj-brain is allowed), force push, `--no-verify`, auto-merge, and edits to hook files |
 | `block-env-reads.py` | Claude Code, Codex, Antigravity | Blocks `.env` reads. `.env.example` stays readable |
 | `bash-guard.py` | Claude Code, Codex | Blocks Docker databases and polling loops (pointing to `wait-ready`), blocks `gh pr merge` and T3 MCP `pull_request_merge` until checks are green (kolin-HJ/hj-atlas may merge with none configured), keeps gate output unfiltered and summarizes standalone gate runs via `gate-run`, warns after 3 consecutive identical Bash failures, and queues heavy jobs into 3 shared slots |
 | `heavy-slot.py` | Claude Code, Codex (through `bash-guard`) | Gives each heavy job a slot and keeps the Mac awake while it runs |
