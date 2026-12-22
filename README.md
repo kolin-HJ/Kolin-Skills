@@ -100,7 +100,7 @@ Ask for the outcome in plain words, such as "fix the redirect bug on login". The
 3. Open a PR with the tested commit, evidence and remaining gaps. For unattended follow-through say **full send** once. The agent handles in-scope fixes and watches checks until ready or blocked.
 4. I review and merge. See [examples of short handoffs](docs/workflows.md#handoff-examples).
 
-Proof on the real running app comes first. A build over about 10 files, or one that adds a lifecycle, shows a blueprint first; `structure-review` reads it and the first slice, and the slice waits for a yes before builders copy. Spawn `senior-reviewer` on a PR over about 300 changed lines and on each release as a structural diff. A structure finding blocks a staging merge. `interrogate` stays high-risk-only (auth, money, data deletion) or when I ask.
+Proof on the real running app comes first. A build over about 10 files, or one that adds a lifecycle, shows a blueprint first; `structure-review` reads it and the first slice, and the slice waits for a yes before builders copy. A smaller diff gets a structure pass only when it adds a second writer, crosses a module boundary in a new direction or adds a second path for one task ([route](docs/workflows.md#structure)). Spawn `senior-reviewer` on a PR over about 300 changed lines and on each release as a structural diff. A structure finding blocks a staging merge. `interrogate` stays high-risk-only (auth, money, data deletion) or when I ask.
 
 **What the agent does alone, and what waits for my yes:**
 
@@ -156,7 +156,7 @@ A skill starts in one of three ways:
 | `user-notes` | ⌨️ "release notes for PR 42" | Asks which format I want (text, graphic or video), then writes short release notes for users |
 | `explainer` | ⌨️ "explain this PR visually" | Builds a one-page HTML explainer, only when asked |
 | `council` | ⌨️ "council" | Gets a review from four model families at once (Claude, GPT, Muse and Grok), with one re-review after fixes. Adapted from [tstack](https://github.com/t3dotgg/tstack) (MIT) |
-| `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. Policy sends a blueprint build here |
+| `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. The [structure route](docs/workflows.md#structure) sends blueprints and risky diffs here |
 | `hydrojug-untangle` | ⌨️ `/hydrojug-untangle` | Untangles only the files I name or the current diff, never the whole repo. Inspired by [caldoai `untangle-codebase`](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md) (MIT) |
 | `hj-brain` | 💬 | Queries HydroJug architecture, contracts and business rules through the `hj-brain` CLI |
 

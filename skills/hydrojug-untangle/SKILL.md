@@ -30,7 +30,7 @@ Ask once. Do only what Kolin picks. Both stay in scope.
 
 ## 1. List problems. Do not edit yet.
 
-A `structure-review` report on the scoped files is steps 1 and 2 already done. Start at step 3 with its fixes.
+A `structure-review` report on the scoped files is steps 1 and 2 already done. Start at step 3 with its fixes. Leave its `Stays` lines alone.
 
 Scan scoped files. Ask: should these pieces change together? Write every miss.
 
@@ -63,6 +63,12 @@ Load when relevant from `~/.agents/vendor/cursor-plugins/pstack/skills/<name>/SK
 ## 3. Apply surgical fixes in scope
 
 Smallest root-cause diffs in the scoped files. Subtract before you add.
+
+Remove a feature flag only when all three hold. Otherwise leave it and report what is missing.
+
+- **Permanent value.** Every environment resolves to the same value, read from the flag service or each config and override, not from the default alone. Kolin, an owner or the history says the rollout is over.
+- **References.** You searched code, scripts, config, tests and docs for the name, and for names built at run time. Name any other repo that reads it.
+- **Tests.** A test covers the branch that stays and passes before and after. Delete only the tests of the removed branch.
 
 Do not complete it to the end. Do not rewrite the repo. Stop when remaining issues are out of scope or need Kolin's yes.
 
