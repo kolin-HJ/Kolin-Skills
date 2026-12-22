@@ -15,7 +15,6 @@
     "data@synced": false,
     "productivity@synced": false
   },
-  "outputStyle": "STE Visual",
   "tui": "fullscreen",
   "theme": "dark",
   "remoteControlAtStartup": true,
