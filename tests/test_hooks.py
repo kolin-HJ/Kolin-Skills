@@ -380,6 +380,13 @@ class NativeHookPayloadTests(unittest.TestCase):
             out = json.loads(opus_build.stdout)["hookSpecificOutput"]
             self.assertEqual(out["updatedInput"]["target"]["model"], "claude-sonnet-5-5")
             self.assertIn("Model reason:", out["additionalContext"])
+            for asked, capped in [("claude-opus-5-6", "claude-sonnet-5-6"), ("claude-fable-5-2", "claude-sonnet-5-6")]:
+                build = invoke(MODEL_HOOK, {
+                    "cwd": directory,
+                    "tool_name": "mcp__t3-code__delegate_task",
+                    "tool_input": {"role": "implementation", "task": "Build feature.", "target": {"model": asked}},
+                }, directory)
+                self.assertEqual(json.loads(build.stdout)["hookSpecificOutput"]["updatedInput"]["target"]["model"], capped)
             reasoned = invoke(MODEL_HOOK, {
                 "cwd": directory,
                 "tool_name": "mcp__t3-code__delegate_task",

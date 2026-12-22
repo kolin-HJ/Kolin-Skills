@@ -217,6 +217,15 @@ class ContextAuditTests(unittest.TestCase):
         self.assertEqual(unpriced.returncode, 0, unpriced.stderr)
         self.assertIn("no list price for model 'claude-opus-4-1'", unpriced.stderr)
 
+    def test_window_prices_the_claude_5_6_models(self):
+        records = [{"type": "assistant", "timestamp": "2026-12-21T09:00:00Z",
+                    "message": {"id": model, "model": model, "usage": {"output_tokens": 1_000_000}, "content": []}}
+                   for model in ("claude-opus-5-6", "claude-sonnet-5-6")]
+        transcript(self.home / ".claude/projects/p/s.jsonl", *records)
+        result = self.run_cli("--window", "2026-12-21", "2026-12-21")
+        self.assertIn("list price $30.00 (main $30.00)", result.stdout)
+        self.assertNotIn("no list price", result.stderr)
+
     def test_sessions_report_survives_an_unpriced_claude_opus_5_model(self):
         message = {"type": "assistant", "timestamp": "2026-10-20T10:00:00Z",
                    "message": {"id": "m", "model": "claude-opus-5", "usage": {"input_tokens": 40, "output_tokens": 10}, "content": []}}

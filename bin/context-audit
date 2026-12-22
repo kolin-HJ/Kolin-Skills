@@ -36,6 +36,8 @@ NOT_A_PR = "Could not resolve to a PullRequest"
 TRUNKS = {"main", "master", "sandbox", "staging"}
 FAMILY = re.compile(r"fable|opus|sonnet|haiku")
 LIST_PRICE_PER_MTOK = {
+    "claude-opus-5-6": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write_5m": 5, "cache_write_1h": 8},
+    "claude-sonnet-5-6": {"input": 2, "output": 10, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4},
     "claude-opus-5-5": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write_5m": 5, "cache_write_1h": 8},
     "claude-sonnet-5-5": {"input": 2, "output": 10, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4},
     "claude-haiku-5-5": {"input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write_5m": 0.125, "cache_write_1h": 0.2,

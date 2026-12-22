@@ -13,7 +13,7 @@ SEAT_CEILING_SUFFIXES = ("-implementer", "-builder", "-verifier")
 ABOVE_CEILING = {"sonnet": ("opus", "fable", "mythos", "inherit")}
 DELEGATE_TOOLS = {"mcp__t3-code__delegate_task", "mcp_t3-code_delegate_task"}
 DELEGATE_SONNET_ROLES = {"implementation", "research", "test"}
-DELEGATE_SONNET_MODEL = "claude-sonnet-5-5"
+DELEGATE_SONNET_MODEL = "claude-sonnet-5-6"
 MODEL_REASON = re.compile(r"^Model reason:[ \t]*\S", re.M | re.I)
 BUILT_IN_DEFAULTS = {"Explore": "sonnet"}
 PINNED = re.compile(r"^model:[ \t]*(\S+)", re.M)
@@ -135,6 +135,8 @@ def seat_ceiling(agent):
 
 
 def sonnet_equivalent(asked):
+    if asked.startswith("claude-opus-5-"):
+        return asked.replace("opus", "sonnet", 1)
     return DELEGATE_SONNET_MODEL if asked.startswith("claude-") else "sonnet"
 
 
