@@ -3,8 +3,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const RUNNABLE_SOURCE = /^(apps\/web\/src|packages\/[^/]+\/src)\/(?!.*\.test\.ts$)/;
-const RAN_LINE = /^\s*[-*]?\s*Ran:\s*`([^`]+)`,?\s+(.+?)\s*$/i;
-const SUCCESS = /^(?:ok|pass(?:ed)?|succeeded|all gates pass|[1-9]\d*(?:,\d{3})* passed(?:, 0 failed)?|exited 0|exit 0)$/i;
+const RAN_LINE = /^\s*[-*]?\s*Ran:\s*`([^`]+)`[,.:;]?\s+(.+?)\s*$/i;
+const NOUN = "(?:gates?|tests?|checks?|files?|suites?|specs?|assertions?)";
+const TALLY = String.raw`[1-9]\d*(?:,\d{3})*(?:\s*(?:\/|of)\s*[1-9]\d*)?`;
+const SUCCESS = new RegExp(String.raw`^(?:200|([1-9]\d*)\/\1|(?:(?:all|every)\s+)?(?:${TALLY}\s+)?(?:${NOUN}\s+)?(?:ok|pass(?:es|ed)?|succeeded)(?:\s+0 fail(?:ed|ures?)?)?|exit(?:s|ed)? 0)$`, "i");
+const DETAILS = /,(?!\d{3}\b)|[;(—–]|\.(?=\s|$)|\s(?:@|on|in|at)\s/;
+const ZERO_FAILURES = /\b(?:0|no|zero)\s+(?:failed|failures?|fail|errors?|skipped)\b/gi;
+const FAILURE = /❌|\b(?:fail\w*|abort\w*|error\w*|crash\w*|cancel\w*|pending|skip\w*|time[ds]? ?out|unknown|flak\w*|broken?|red|not|never|but|except|however|(?:exit(?:s|ed)?|returned)(?: code)? [1-9]\d*)\b|n't\b/i;
+const FRACTION = /\b(\d+)\s*(?:\/|of)\s*(\d+)\b/g;
+const REVISION = /(?:@|\b(?:on|at|head|commit|revision))\s+([a-f\d]{7,64})\b/gi;
 const NOT_RUN_LINE = /^\s*[-*]?\s*Not run:\s*(.*)$/i;
 const NOT_RUN_REASON = /\S.*\b(because|since)\b.*\S/i;
 const APP_PROOF_COMMAND = /^\s*[-*]\s*Ran:\s*`pnpm -s verify [^`]*`/;
@@ -55,8 +62,11 @@ function visualProof(text, head, problems, notes) {
 function successfulRun(line, head) {
   const match = RAN_LINE.exec(line);
   if (!match) return false;
-  const result = match[2];
-  return SUCCESS.test(result) || (/^[a-f0-9]{40,64}$/.test(head) && result === "exit 0 @ " + head);
+  const result = match[2].replace(/[*`]/g, "").replace(/^[\s—–:-]+/, "");
+  if (!SUCCESS.test(result.split(DETAILS, 1)[0].trim())) return false;
+  if (FAILURE.test(result.replace(ZERO_FAILURES, ""))) return false;
+  if ([...result.matchAll(FRACTION)].some(([, part, whole]) => part !== whole)) return false;
+  return [...result.matchAll(REVISION)].every(([, revision]) => head.startsWith(revision.toLowerCase()));
 }
 
 function contractsAt(head) {
@@ -95,8 +105,8 @@ function inspectProof({ body, changedFiles, head = "HEAD", contracts = contracts
       );
     }
   }
-  if (ran.some(line => !successfulRun(line, head))) {
-    problems.push("## Verification has a failed check, unknown result or stale revision. Rerun and use `command` passed. Put details on another line.");
+  for (const line of ran.filter(entry => !successfulRun(entry, head))) {
+    problems.push(`## Verification: "${line.trim()}" reads as a failed check, unknown result or stale revision. If it passed on this head, start the result with "passed", "exit 0" or "12 passed" and put red-then-green or other findings on the next line. If not, fix it and rerun.`);
   }
   for (const name of required) {
     const command = "kolin-skills verify run " + name;

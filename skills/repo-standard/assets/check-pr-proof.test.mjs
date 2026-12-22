@@ -142,3 +142,32 @@ test("mapped changes require every named behavior on the tested revision", () =>
   assert.ok(check([line("approval")]).length);
   assert.deepEqual(check([line("approval"), line("denial")]), []);
 });
+
+test("a result that opens with success and adds clean details passes", () => {
+  const head = "991a959" + "0".repeat(33);
+  for (const result of ["every gate passes", "18 gates passed in 87.0s, exit 0", "— 6/6 pass.", "14/14 gates passed",
+                        "all 18 gates pass", "3 pass, 0 fail", "1,476 pass, 0 fail", "18 of 18 gates pass", "exits 0.",
+                        "passed (check:agents, typecheck, lint)", "4529 pass 0 fail", "exit 0 on `991a959`", "**passed**",
+                        "200, the placeholder row shows", "6/6", "passed at head 991a959"]) {
+    assert.deepEqual(proofProblems({ head, body: "## Verification\n- Ran: `test` " + result, changedFiles: SCRIPT_FILE }), [], result);
+  }
+});
+
+test("a partial, hedged or stale result is named and sent back", () => {
+  const head = "991a959" + "0".repeat(33);
+  for (const result of ["5/6 passed", "17 of 18 gates pass", "0/0 passed", "not passed", "passed, 2 failed", "18 gates passed, then aborted",
+                        "passed, exit 1", "12 passed, 3 skipped", "passed on `f32b4d02`", "every gate passes, but lint is red",
+                        "passed, 5/6 checks pass", "10 passed, 10 failed", "500, the page crashed", "500", "21; two lines read back", "passed at head f32b4d02",
+                        "passed on commit `f32b4d02`", "passed. Without the step, 2 tests fail."]) {
+    const [problem] = proofProblems({ head, body: "## Verification\n- Ran: `test` " + result, changedFiles: SCRIPT_FILE });
+    assert.ok(problem?.includes("- Ran: `test` " + result), result);
+  }
+});
+
+test("punctuation after the command is not a failed check", () => {
+  for (const line of ["`test`. 201/201 passed.", "`test`: all 16 gates pass", "`test`; passed"]) {
+    assert.deepEqual(proofProblems({ body: "## Verification\n- Ran: " + line, changedFiles: SCRIPT_FILE }), [], line);
+  }
+  const redGreen = "- Ran: `test`. It failed with the gate removed and passed with it restored.";
+  assert.match(proofProblems({ body: "## Verification\n" + redGreen, changedFiles: SCRIPT_FILE })[0], /red-then-green .* next line/);
+});

@@ -71,6 +71,13 @@ class DiffAuditTests(unittest.TestCase):
                 self.assertIn(f"block {kind}: {relative}", result.stdout)
                 self.assertEqual(self.audit("--allow", kind).returncode, 0)
 
+    def test_asserting_that_a_call_never_happened_is_not_a_weak_assertion(self):
+        source = "it('denies', () => {\n  expect(rpc)%s.toHaveBeenCalled();\n});\n"
+        self.write("src/access.test.ts", source % ".not")
+        self.assertEqual(self.audit().returncode, 0, self.audit().stdout)
+        self.write("src/access.test.ts", source % "")
+        self.assertIn("block weak-assert", self.audit().stdout)
+
     def test_changing_an_existing_assertion_in_place_blocks_until_the_pr_body_allows_it(self):
         self.write("src/price.test.ts", "it('doubles', () => {\n  expect(price(2)).toBe(5);\n});\n"
                    "it('zero', () => {\n  expect(price(0)).toBe(0);\n});\n")
