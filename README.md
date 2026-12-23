@@ -277,7 +277,7 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 | `pglite-replay [root]` | Replays `supabase/migrations`, then `supabase/tests`, into an in-memory PGlite database |
 | `wait-ready --port\|--url\|--file\|--pid-exit` | Waits for readiness. For one isolated foreground server use [managed verification](docs/workflows.md#managed-verification) |
 | `gate-run [--] <cmd>` | Runs a gate/test command, preserves the exit code and caps displayed diagnostics at 8,000 characters. Summaries link to the full private `/tmp/gate-*.log` |
-| `hj-brain` | Resolves the hj-brain clone, fast-forwards a stale clean copy, and runs `bin/brain` |
+| `hj-brain` | Resolves the hj-brain clone, fast-forwards a stale copy, warns when it cannot, and runs `bin/brain` |
 | `agent-browser-guard <args>` | Runs `agent-browser` for Codex outside its sandbox, with a fixed list of safe commands |
 
 </details>
