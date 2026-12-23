@@ -85,6 +85,7 @@ LINKS = {
     "bin/wait-ready": [".local/bin/wait-ready"],
     "bin/gate-run": [".local/bin/gate-run"],
     "bin/hj-brain": [".local/bin/hj-brain"],
+    "bin/staging-queue": [".local/bin/staging-queue"],
 }
 MERGED_JSON = {
     "claude/settings.json": [".claude/settings.json"],

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+import argparse
+import concurrent.futures
+import json
+import re
+import subprocess
+import sys
+
+CAP = 3
+MERGED_WINDOW = 200
+OPEN_LIMIT = 50
+SUMMARY_CHARS = 400
+PRODUCTION_BRANCHES = ("main", "master")
+PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+PENDING = {"", "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"}
+PR_NUMBER = re.compile(r"#(\d+)")
+OPEN_FIELDS = "number,title,body,author,isDraft,additions,deletions,changedFiles,mergeable,statusCheckRollup,url"
+
+
+def run(*args):
+    result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(f"staging-queue: {' '.join(args[:3])} failed: {result.stderr.strip()[-300:]}")
+    return result.stdout
+
+
+def pull_requests(base, state, limit, fields):
+    return json.loads(run("gh", "pr", "list", "--base", base, "--state", state, "--limit", str(limit), "--json", fields))
+
+
+def production_branch():
+    remote = {line.split("refs/heads/")[1] for line in run("git", "ls-remote", "--heads", "origin").splitlines()}
+    if "staging" not in remote:
+        sys.exit("staging-queue: origin has no staging branch. Run it inside a repo that releases through staging.")
+    found = [name for name in PRODUCTION_BRANCHES if name in remote]
+    if not found:
+        sys.exit("staging-queue: origin has no main or master branch.")
+    return found[0]
+
+
+def on_staging_only(pr, ahead):
+    return bool(pr["mergeCommit"]) and pr["mergeCommit"]["oid"] in ahead
+
+
+def unreleased(merged, ahead, releases):
+    shipped = {int(number) for pr in releases if pr["headRefName"] != "staging" for number in PR_NUMBER.findall(pr["title"])}
+    return [pr for pr in merged if on_staging_only(pr, ahead) and pr["number"] not in shipped]
+
+
+def checks(rollup):
+    states = [str(check.get("conclusion") or check.get("state") or "").upper() for check in rollup or []]
+    failed = sum(state not in PASSED | PENDING for state in states)
+    pending = sum(state in PENDING for state in states)
+    if failed:
+        return f"{failed} checks failed"
+    if pending:
+        return f"{pending} checks pending"
+    return "checks passed" if states else "no checks"
+
+
+def size(pr):
+    return f"+{pr['additions']} -{pr['deletions']}"
+
+
+def open_lines(pr):
+    draft = "draft, " if pr["isDraft"] else ""
+    summary = " ".join((pr["body"] or "no description").split())[:SUMMARY_CHARS]
+    return [
+        f"  #{pr['number']} {pr['title']}",
+        f"    {draft}{pr['author']['login']}, {size(pr)} in {pr['changedFiles']} files, {checks(pr['statusCheckRollup'])}, {pr['mergeable'].lower()}, {pr['url']}",
+        f"    {summary}",
+    ]
+
+
+def main():
+    argparse.ArgumentParser(
+        prog="staging-queue",
+        description=f"List the open PRs into staging, and the merged PRs that wait on staging for a release. The cap is {CAP} PRs per release.",
+    ).parse_args()
+    production = production_branch()
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        fetched = pool.submit(run, "git", "fetch", "-q", "origin", "staging", production)
+        opened = pool.submit(pull_requests, "staging", "open", OPEN_LIMIT, OPEN_FIELDS)
+        merged = pool.submit(pull_requests, "staging", "merged", MERGED_WINDOW, "number,title,mergeCommit,mergedAt,additions,deletions")
+        releases = pool.submit(pull_requests, production, "merged", MERGED_WINDOW, "title,headRefName")
+        fetched.result()
+        opened, merged, releases = opened.result(), merged.result(), releases.result()
+    ahead = set(run("git", "rev-list", f"origin/{production}..origin/staging").split())
+    waiting = unreleased(merged, ahead, releases)
+    more = "at least " if len(merged) == MERGED_WINDOW and on_staging_only(merged[-1], ahead) else ""
+    print(f"Waiting on staging for a release to {production}: {more}{len(waiting)} (cap {CAP}, room for {max(0, CAP - len(waiting))})")
+    for pr in waiting[:CAP * 3]:
+        print(f"  #{pr['number']} {pr['title']} ({size(pr)}, merged {pr['mergedAt'][:10]})")
+    if len(waiting) > CAP * 3:
+        print(f"  and {len(waiting) - CAP * 3} older")
+    print(f"Open into staging: {len(opened)}{' or more' if len(opened) == OPEN_LIMIT else ''}")
+    for pr in opened:
+        print("\n".join(open_lines(pr)))
+
+
+if __name__ == "__main__":
+    main()
