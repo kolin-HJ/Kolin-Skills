@@ -153,6 +153,7 @@ A skill starts in one of three ways:
 | `repo-standard` | ⌨️ | My 7-pillar deterministic-engineering bar and repo audit (Codebase Shape, Static Analysis, Testing, Formal Methods, Runtime, Feedback Loop, Agent Judgment): audit → acceptance criteria → phased implementation |
 | `full-send` | ⌨️ "full send" | Takes a task all the way to a green, proven PR that is ready to merge, then stops. It never merges |
 | `local-supabase` | 💬 "start a local database" | Runs a local Supabase or Postgres for each checkout, never in Docker |
+| `blender` | 💬 "render this product" | Models, renders and converts 3D with Blender: headless by default, or in the open window through the official Blender MCP server |
 | `user-notes` | ⌨️ "release notes for PR 42" | Asks which format I want (text, graphic or video), then writes short release notes for users |
 | `explainer` | ⌨️ "explain this PR visually" | Builds a one-page HTML explainer, only when asked |
 | `council` | ⌨️ "council" | Gets a review from four model families at once (Claude, GPT, Muse and Grok), with one re-review after fixes. Adapted from [tstack](https://github.com/t3dotgg/tstack) (MIT) |
