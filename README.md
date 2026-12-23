@@ -157,6 +157,7 @@ A skill starts in one of three ways:
 | `explainer` | ⌨️ "explain this PR visually" | Builds a one-page HTML explainer, only when asked |
 | `council` | ⌨️ "council" | Gets a review from four model families at once (Claude, GPT, Muse and Grok), with one re-review after fixes. Adapted from [tstack](https://github.com/t3dotgg/tstack) (MIT) |
 | `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. The [structure route](docs/workflows.md#structure) sends blueprints and risky diffs here |
+| `staging-review` | ⌨️ `/staging-review` | Lists the open PRs into `staging`, asks which one to three to review, and checks each as it would land: request, correctness, structure, running app and production steps. Keeps a release at three PRs or fewer |
 | `hydrojug-untangle` | ⌨️ `/hydrojug-untangle` | Untangles only the files I name or the current diff, never the whole repo. Inspired by [caldoai `untangle-codebase`](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md) (MIT) |
 | `hj-brain` | 💬 | Queries HydroJug architecture, contracts and business rules through the `hj-brain` CLI |
 
@@ -276,6 +277,7 @@ An existing `~/.codex_personal` gets the same policy, agent definitions, rules a
 | `pglite-replay [root]` | Replays `supabase/migrations`, then `supabase/tests`, into an in-memory PGlite database |
 | `wait-ready --port\|--url\|--file\|--pid-exit` | Waits for readiness. For one isolated foreground server use [managed verification](docs/workflows.md#managed-verification) |
 | `gate-run [--] <cmd>` | Runs a gate/test command, preserves the exit code and caps displayed diagnostics at 8,000 characters. Summaries link to the full private `/tmp/gate-*.log` |
+| `staging-queue` | Lists the open PRs into `staging` with size, checks and conflicts, and the merged PRs that wait for a release, against the cap of three. A PR counts as released when its merge is in `main` (or `master`), or when a merged `release/*` PR names it in the title. Read only |
 | `hj-brain` | Resolves the hj-brain clone, fast-forwards a stale clean copy, and runs `bin/brain` |
 | `agent-browser-guard <args>` | Runs `agent-browser` for Codex outside its sandbox, with a fixed list of safe commands |
 

@@ -43,7 +43,7 @@ Show the user outcome, the best design from scratch, the smallest viable change,
 
 ## Structure
 
-A blueprint and its first slice get a `structure-review`. Any other diff gets one only when it does one of these:
+A blueprint, its first slice and each PR in a `staging-review` get a `structure-review`. Any other diff gets one only when it does one of these:
 
 - **Owner.** Adds a writer for stored state that another module already writes, or moves who writes it.
 - **Boundary.** Makes one module import another in a new direction, or moves a rule from one module to another.
@@ -75,7 +75,7 @@ Before handoff, compare the published title and body with the final diff. Correc
 
 ## Release
 
-About every ten merged PRs or weekly, generate the release body from merged PRs. A fresh senior-reviewer reads the release as a structural diff. Release approval stays separate.
+A release carries one to three merged PRs. `staging-queue` counts the ones that wait on staging. At three, release before the next merge into staging. `staging-review` checks each PR before it merges. Generate the release body from the merged PRs. A fresh senior-reviewer reads the release as a structural diff. Release approval stays separate.
 
 ## Isolated replays
 

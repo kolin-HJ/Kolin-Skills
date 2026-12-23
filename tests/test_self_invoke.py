@@ -16,8 +16,8 @@ SELF_INVOKING = [
     "architect", "how", "statechart", "thermo-nuclear-code-quality-review",
 ]
 USER_ONLY = ["poteto-mode", "swarm", "tdd", "correct"]
-OWN_USER_ONLY_SKILLS = ["full-send", "hydrojug-untangle", "repo-standard", "user-notes", "council", "structure-review"]
-MANUAL_OWN_SKILLS = ["repo-standard", "user-notes", "full-send", "council", "structure-review"]
+OWN_USER_ONLY_SKILLS = ["full-send", "hydrojug-untangle", "repo-standard", "user-notes", "council", "structure-review", "staging-review"]
+MANUAL_OWN_SKILLS = ["repo-standard", "user-notes", "full-send", "council", "structure-review", "staging-review"]
 
 
 def has_model_lock(skill_file):
