@@ -13,10 +13,14 @@ TTL = 15 * 60
 PULL_TIMEOUT = 5
 STAMP = "hj-brain-pulled"
 UNREACHABLE = "unreachable"
+OTHER_REPO = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+}
 
 
 def git_env(env):
-    return {key: value for key, value in env.items() if not key.startswith("GIT_")}
+    return {key: value for key, value in env.items() if key not in OTHER_REPO}
 
 
 def brain_dir(env, home=None, workspace=WORKSPACE):
@@ -99,24 +103,27 @@ def maybe_pull(root, args, env):
     ttl = pull_ttl(env)
     mtime = marker_mtime(git_dir)
     if ttl <= 0 or mtime is None or (time.time() - mtime) >= ttl:
-        stamp = git_dir / STAMP
         try:
-            stamp.touch()
-            stamp.write_text("" if update(root, env) else UNREACHABLE)
-        except OSError:
-            pass
+            fetch(root, git_dir / STAMP, env)
+        except OSError as error:
+            print(f"hj-brain: could not update this copy, so answers may be old: {error}", file=sys.stderr)
     warn_if_unreachable(git_dir)
+    if commits_behind(root, env):
+        run_git(root, env, "merge", "--ff-only", "--quiet", "@{upstream}")
     warn_if_behind(root, env)
 
 
-def update(root, env):
+def run_git(root, env, *args):
     try:
-        if git(root, env, "fetch", "--quiet", "origin", timeout=PULL_TIMEOUT).returncode:
-            return False
-        git(root, env, "merge", "--ff-only", "--quiet", "@{upstream}", timeout=PULL_TIMEOUT)
+        return git(root, env, *args, timeout=PULL_TIMEOUT)
     except subprocess.TimeoutExpired:
-        return False
-    return True
+        return None
+
+
+def fetch(root, stamp, env):
+    stamp.touch()
+    result = run_git(root, env, "fetch", "--quiet", "origin")
+    stamp.write_text("" if result and result.returncode == 0 else UNREACHABLE)
 
 
 def warn_if_unreachable(git_dir):
@@ -128,13 +135,15 @@ def warn_if_unreachable(git_dir):
         print("hj-brain: could not reach GitHub to update this copy, so answers may be old", file=sys.stderr)
 
 
+def commits_behind(root, env):
+    result = run_git(root, env, "rev-list", "--count", "HEAD..origin/main")
+    return int(result.stdout) if result and result.returncode == 0 else 0
+
+
 def warn_if_behind(root, env):
-    try:
-        behind = git(root, env, "rev-list", "--count", "HEAD..origin/main", timeout=5).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return
-    if behind not in ("", "0"):
-        commits = "commit" if behind == "1" else "commits"
+    behind = commits_behind(root, env)
+    if behind:
+        commits = "commit" if behind == 1 else "commits"
         print(f"hj-brain: this copy is {behind} {commits} behind GitHub and could not update, so answers may be old. "
               f"See: git -C {root} pull --ff-only", file=sys.stderr)
 

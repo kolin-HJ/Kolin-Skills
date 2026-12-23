@@ -243,6 +243,30 @@ class HjBrainTests(unittest.TestCase):
         self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(linked)})
         self.assertEqual(self.head(linked), updated)
 
+    def test_catches_up_when_another_tool_already_fetched(self):
+        clone, other = self.seeded_clone()
+        self.advance_origin(other, "ahead")
+        git(clone, "fetch", "-q")
+        result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.head(clone), self.head(other))
+
+    def test_says_so_when_git_files_cannot_be_written(self):
+        clone, other = self.seeded_clone()
+        self.advance_origin(other, "ahead")
+        self.age_fetch_head(clone)
+        git_dir = clone / ".git"
+        git_dir.chmod(0o555)
+        self.addCleanup(git_dir.chmod, 0o755)
+        result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("could not update this copy", result.stderr)
+
+    def test_keeps_the_git_sign_in_settings_of_the_machine(self):
+        wrapper = load_wrapper()
+        kept = wrapper["git_env"]({"GIT_SSH_COMMAND": "ssh -i key", "GIT_ASKPASS": "ask", "GIT_DIR": "/elsewhere"})
+        self.assertEqual(kept, {"GIT_SSH_COMMAND": "ssh -i key", "GIT_ASKPASS": "ask"})
+
 
 if __name__ == "__main__":
     unittest.main()
