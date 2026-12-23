@@ -204,6 +204,44 @@ class HjBrainTests(unittest.TestCase):
         result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.recorded()[1:], ["search", "lead"])
+        self.assertIn("could not reach GitHub", result.stderr)
+        again = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        self.assertIn("could not reach GitHub", again.stderr)
+
+    def test_reaching_github_again_clears_the_warning(self):
+        clone, other = self.seeded_clone()
+        git(clone, "remote", "set-url", "origin", "https://127.0.0.1:1/hj-brain.git")
+        self.age_fetch_head(clone)
+        self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        git(clone, "remote", "set-url", "origin", str(self.home / "origin.git"))
+        self.advance_origin(other, "back")
+        self.age_fetch_head(clone)
+        result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.head(clone), self.head(other))
+
+    def test_says_so_on_a_branch_or_commit_that_tracks_nothing(self):
+        clone, other = self.seeded_clone()
+        self.advance_origin(other, "ahead")
+        for checkout in (("switch", "-qc", "local"), ("switch", "-q", "--detach")):
+            git(clone, *checkout)
+            self.age_fetch_head(clone)
+            result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("1 commit behind GitHub", result.stderr)
+
+    def test_updates_a_linked_worktree_and_respects_the_wait(self):
+        clone, other = self.seeded_clone()
+        git(clone, "switch", "-q", "--detach")
+        linked = self.home / "linked"
+        git(clone, "worktree", "add", "-q", str(linked), "main")
+        self.advance_origin(other, "first")
+        self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(linked)})
+        updated = self.head(other)
+        self.assertEqual(self.head(linked), updated)
+        self.advance_origin(other, "second")
+        self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(linked)})
+        self.assertEqual(self.head(linked), updated)
 
 
 if __name__ == "__main__":

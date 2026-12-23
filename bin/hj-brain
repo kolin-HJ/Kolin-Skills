@@ -12,6 +12,7 @@ CLONE_URL = "https://github.com/kolin-HJ/hj-brain.git"
 TTL = 15 * 60
 PULL_TIMEOUT = 5
 STAMP = "hj-brain-pulled"
+UNREACHABLE = "unreachable"
 
 
 def git_env(env):
@@ -49,10 +50,10 @@ def command_name(args):
     return next((arg for arg in args if not arg.startswith("-")), None)
 
 
-def marker_mtime(root):
+def marker_mtime(git_dir):
     times = []
     for name in ("FETCH_HEAD", STAMP):
-        path = root / ".git" / name
+        path = git_dir / name
         try:
             times.append(path.stat().st_mtime)
         except OSError:
@@ -94,22 +95,42 @@ def maybe_pull(root, args, env):
         return
     if not (root / ".git").exists():
         return
+    git_dir = pathlib.Path(git(root, env, "rev-parse", "--absolute-git-dir").stdout.strip())
     ttl = pull_ttl(env)
-    mtime = marker_mtime(root)
+    mtime = marker_mtime(git_dir)
     if ttl <= 0 or mtime is None or (time.time() - mtime) >= ttl:
-        stamp = root / ".git" / STAMP
+        stamp = git_dir / STAMP
         try:
-            if stamp.parent.is_dir():
-                stamp.write_bytes(b"")
-            git(root, env, "pull", "--ff-only", "--quiet", timeout=PULL_TIMEOUT)
-        except (OSError, subprocess.TimeoutExpired):
+            stamp.touch()
+            stamp.write_text("" if update(root, env) else UNREACHABLE)
+        except OSError:
             pass
+    warn_if_unreachable(git_dir)
     warn_if_behind(root, env)
+
+
+def update(root, env):
+    try:
+        if git(root, env, "fetch", "--quiet", "origin", timeout=PULL_TIMEOUT).returncode:
+            return False
+        git(root, env, "merge", "--ff-only", "--quiet", "@{upstream}", timeout=PULL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def warn_if_unreachable(git_dir):
+    try:
+        unreachable = (git_dir / STAMP).read_text() == UNREACHABLE
+    except OSError:
+        return
+    if unreachable:
+        print("hj-brain: could not reach GitHub to update this copy, so answers may be old", file=sys.stderr)
 
 
 def warn_if_behind(root, env):
     try:
-        behind = git(root, env, "rev-list", "--count", "HEAD..@{upstream}", timeout=5).stdout.strip()
+        behind = git(root, env, "rev-list", "--count", "HEAD..origin/main", timeout=5).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return
     if behind not in ("", "0"):
