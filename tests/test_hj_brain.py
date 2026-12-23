@@ -151,16 +151,29 @@ class HjBrainTests(unittest.TestCase):
         self.assertEqual(self.head(clone), before)
         self.assertEqual(self.recorded()[1:], ["search", "lead"])
 
-    def test_skips_pull_when_dirty(self):
+    def test_unsaved_local_files_do_not_block_updates(self):
         clone, other = self.seeded_clone()
-        before = self.head(clone)
-        self.advance_origin(other, "dirty-skip")
-        (clone / "dirty.txt").write_text("local\n")
+        self.advance_origin(other, "ahead")
+        (clone / "draft.md").write_text("local\n")
         self.age_fetch_head(clone)
         result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.head(clone), self.head(other))
+        self.assertEqual((clone / "draft.md").read_text(), "local\n")
+        self.assertEqual(result.stderr, "")
+
+    def test_says_so_when_the_copy_cannot_update(self):
+        clone, other = self.seeded_clone()
+        before = self.head(clone)
+        self.advance_origin(other, "clash")
+        (clone / "clash").write_text("mine\n")
+        self.age_fetch_head(clone)
+        for _ in range(2):
+            result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("1 commit behind GitHub", result.stderr)
         self.assertEqual(self.head(clone), before)
-        self.assertEqual(self.recorded()[1:], ["search", "lead"])
+        self.assertEqual((clone / "clash").read_text(), "mine\n")
 
     def test_skips_pull_when_no_pull_is_set(self):
         clone, other = self.seeded_clone()

@@ -94,26 +94,28 @@ def maybe_pull(root, args, env):
         return
     if not (root / ".git").exists():
         return
-    try:
-        status = git(root, env, "status", "--porcelain", timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return
-    if status.returncode or status.stdout.strip():
-        return
     ttl = pull_ttl(env)
     mtime = marker_mtime(root)
-    if ttl > 0 and mtime is not None and (time.time() - mtime) < ttl:
-        return
-    try:
-        git(root, env, "pull", "--ff-only", "--quiet", timeout=PULL_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    stamp = root / ".git" / STAMP
-    if stamp.parent.is_dir():
+    if ttl <= 0 or mtime is None or (time.time() - mtime) >= ttl:
+        stamp = root / ".git" / STAMP
         try:
-            stamp.write_bytes(b"")
-        except OSError:
+            if stamp.parent.is_dir():
+                stamp.write_bytes(b"")
+            git(root, env, "pull", "--ff-only", "--quiet", timeout=PULL_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
             pass
+    warn_if_behind(root, env)
+
+
+def warn_if_behind(root, env):
+    try:
+        behind = git(root, env, "rev-list", "--count", "HEAD..@{upstream}", timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    if behind not in ("", "0"):
+        commits = "commit" if behind == "1" else "commits"
+        print(f"hj-brain: this copy is {behind} {commits} behind GitHub and could not update, so answers may be old. "
+              f"See: git -C {root} pull --ff-only", file=sys.stderr)
 
 
 def main(argv=None, env=None):
