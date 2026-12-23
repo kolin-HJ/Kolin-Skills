@@ -126,9 +126,15 @@ def fetch(root, stamp, env):
     stamp.write_text("" if result and result.returncode == 0 else UNREACHABLE)
 
 
+def fetched_since(git_dir, stamp):
+    head = git_dir / "FETCH_HEAD"
+    return head.is_file() and head.stat().st_size > 0 and head.stat().st_mtime > stamp.stat().st_mtime
+
+
 def warn_if_unreachable(git_dir):
+    stamp = git_dir / STAMP
     try:
-        unreachable = (git_dir / STAMP).read_text() == UNREACHABLE
+        unreachable = stamp.read_text() == UNREACHABLE and not fetched_since(git_dir, stamp)
     except OSError:
         return
     if unreachable:
