@@ -5,31 +5,34 @@ description: Query HydroJug architecture, contracts, schemas and business rules 
 
 # hj-brain
 
-Start narrow (<50 ms, <300 tokens):
+Start narrow:
 
 ```
-hj-brain rules-for <entity.field|entity|app|contract>
+hj-brain rules-for <entity.field|entity|app|contract>   # short names work: plm, placeholder
 hj-brain search "<terms>" -k 6
 hj-brain impact <id> --summary --limit 8
-hj-brain conflicts --summary --limit 5
+hj-brain get <id> --body                                 # only the notes that fit
 ```
 
-Optional `--type rule|decision|contract` on search. Call `hj-brain get <id> --body` only for specific hits. Flags: `--json`, `--ns work|personal|all` (default `work` on search/rules-for), `--as-of YYYY-MM-DD`.
+Flags: `--json`, `--type rule|decision|contract`, `--ns work|personal|all` (search and rules-for default to `work`), `--as-of YYYY-MM-DD`.
 
-**Health & drift (Phase 3)**
+**Read the answer.** "Closest notes" is not an answer: open the one that fits. "Nothing recorded" is not proof that no rule exists: check the code and say the brain had no rule. A `!` line means a proposal would change the rule or its code changed after approval, so verify against `staging` before you rely on it. Never hide stderr: it says when the copy is out of date.
+
+**When code and a rule disagree**, or Kolin decides something new, surface it and propose the change. Do not guess.
+
 ```
-hj-brain doctor [--json]                                   # validate + index + latency + drift; exit 1 if not ok
-hj-brain drift status [--json]                             # per-source checkedAt, active count, stale
-hj-brain drift check --source <supply-chain|plm|bigquery> --input <snapshot.json> [--apply] [--propose]
-hj-brain ui [--port 4180] [--no-open]                      # 127.0.0.1 browser: nodes, drift, conflicts, proposal review
+hj-brain propose <file.md> [--dry-run]    # full frontmatter: type, title, description, scope, owner, links, sources
+hj-brain approve <id> --by human:kolin    # only after Kolin says yes to that rule
+hj-brain confirm <id> --by human:kolin    # only after Kolin says the flagged rule still holds
 ```
 
-`--apply` updates `_sources/live-drift.json` and Layer 1 observed metadata; `--propose` writes `status: proposed` candidates under `proposals/`. The UI's Approve button is Kolin's only.
+- `target: <existing id>` changes that rule. A link `{ rel: supersedes, to: <id> }` retires an old one on approval.
+- Add `{ rel: enforced_by, to: <repo node>, path: "<file>" }` so later code changes flag the rule.
+- These commands publish to GitHub by themselves. If the output says "saved on this machine only", tell Kolin.
+- Only Kolin approves. Proposals and approvals are the only writes to Layer 2 (rules, contracts, decisions, definitions).
 
-**Layer 1** (repos, routes, schemas, SHAs): `hj-brain sync && hj-brain validate && hj-brain doctor`, then `npm test` in the clone (`$HJ_BRAIN_DIR`, else `/workspace/brain`, else `~/hj-brain`). Commit and non-force push to `kolin-HJ/hj-brain` `main`. Central daily sync is 7:30 AM MT; do not background-push from other machines unasked.
+**Health.** `hj-brain doctor --strict` fails on `BROKEN`. `REVIEW` lines are for Kolin. `hj-brain gaps` lists questions the brain could not answer; propose a rule for one you can prove. `hj-brain conflicts --summary` lists live contradictions. `hj-brain ui` opens the review page.
 
-**Layer 2** (rules, contracts, decisions, definitions): enter as `status: proposed` with `hj-brain propose <file.md>`. Only Kolin approves: `hj-brain approve <id> --by human:kolin`.
+**Layer 1** (repos, routes, schemas, drift) refreshes in the central daily sync at 7:30 AM MT. Do not run it from other machines unasked.
 
-**Namespaces:** `work/hydrojug/`, `work/other/`, `personal/` (health, finance, vehicles, projects, notes). `personal/` is isolated from `work/` unless a node lists `cross_namespace`. Never put secrets or PII in any namespace; `validate` rejects them.
-
-When code and a rule disagree, verify against `staging` and surface the conflict. Do not guess. Record drift or a new business rule with `hj-brain propose`; never verify Layer 2 yourself.
+Never put secrets or PII in any namespace. `personal/` stays isolated from `work/`.
