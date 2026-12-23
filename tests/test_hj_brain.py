@@ -220,6 +220,16 @@ class HjBrainTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.assertEqual(self.head(clone), self.head(other))
 
+    def test_another_tools_fetch_clears_the_warning(self):
+        clone, _other = self.seeded_clone()
+        git(clone, "remote", "set-url", "origin", "https://127.0.0.1:1/hj-brain.git")
+        self.age_fetch_head(clone)
+        self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        git(clone, "remote", "set-url", "origin", str(self.home / "origin.git"))
+        git(clone, "fetch", "-q")
+        result = self.run_wrapper("search", "lead", extra={"HJ_BRAIN_DIR": str(clone)})
+        self.assertEqual(result.stderr, "")
+
     def test_says_so_on_a_branch_or_commit_that_tracks_nothing(self):
         clone, other = self.seeded_clone()
         self.advance_origin(other, "ahead")
