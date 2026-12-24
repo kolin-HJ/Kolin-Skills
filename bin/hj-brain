@@ -12,10 +12,15 @@ CLONE_URL = "https://github.com/kolin-HJ/hj-brain.git"
 TTL = 15 * 60
 PULL_TIMEOUT = 5
 STAMP = "hj-brain-pulled"
+UNREACHABLE = "unreachable"
+OTHER_REPO = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+}
 
 
 def git_env(env):
-    return {key: value for key, value in env.items() if not key.startswith("GIT_")}
+    return {key: value for key, value in env.items() if key not in OTHER_REPO}
 
 
 def brain_dir(env, home=None, workspace=WORKSPACE):
@@ -49,10 +54,10 @@ def command_name(args):
     return next((arg for arg in args if not arg.startswith("-")), None)
 
 
-def marker_mtime(root):
+def marker_mtime(git_dir):
     times = []
     for name in ("FETCH_HEAD", STAMP):
-        path = root / ".git" / name
+        path = git_dir / name
         try:
             times.append(path.stat().st_mtime)
         except OSError:
@@ -94,26 +99,59 @@ def maybe_pull(root, args, env):
         return
     if not (root / ".git").exists():
         return
-    try:
-        status = git(root, env, "status", "--porcelain", timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return
-    if status.returncode or status.stdout.strip():
-        return
+    git_dir = pathlib.Path(git(root, env, "rev-parse", "--absolute-git-dir").stdout.strip())
     ttl = pull_ttl(env)
-    mtime = marker_mtime(root)
-    if ttl > 0 and mtime is not None and (time.time() - mtime) < ttl:
-        return
-    try:
-        git(root, env, "pull", "--ff-only", "--quiet", timeout=PULL_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    stamp = root / ".git" / STAMP
-    if stamp.parent.is_dir():
+    mtime = marker_mtime(git_dir)
+    if ttl <= 0 or mtime is None or (time.time() - mtime) >= ttl:
         try:
-            stamp.write_bytes(b"")
-        except OSError:
-            pass
+            fetch(root, git_dir / STAMP, env)
+        except OSError as error:
+            print(f"hj-brain: could not update this copy, so answers may be old: {error}", file=sys.stderr)
+    warn_if_unreachable(git_dir)
+    if commits_behind(root, env):
+        run_git(root, env, "merge", "--ff-only", "--quiet", "@{upstream}")
+    warn_if_behind(root, env)
+
+
+def run_git(root, env, *args):
+    try:
+        return git(root, env, *args, timeout=PULL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def fetch(root, stamp, env):
+    stamp.touch()
+    result = run_git(root, env, "fetch", "--quiet", "origin")
+    stamp.write_text("" if result and result.returncode == 0 else UNREACHABLE)
+
+
+def fetched_since(git_dir, stamp):
+    head = git_dir / "FETCH_HEAD"
+    return head.is_file() and head.stat().st_size > 0 and head.stat().st_mtime > stamp.stat().st_mtime
+
+
+def warn_if_unreachable(git_dir):
+    stamp = git_dir / STAMP
+    try:
+        unreachable = stamp.read_text() == UNREACHABLE and not fetched_since(git_dir, stamp)
+    except OSError:
+        return
+    if unreachable:
+        print("hj-brain: could not reach GitHub to update this copy, so answers may be old", file=sys.stderr)
+
+
+def commits_behind(root, env):
+    result = run_git(root, env, "rev-list", "--count", "HEAD..origin/main")
+    return int(result.stdout) if result and result.returncode == 0 else 0
+
+
+def warn_if_behind(root, env):
+    behind = commits_behind(root, env)
+    if behind:
+        commits = "commit" if behind == 1 else "commits"
+        print(f"hj-brain: this copy is {behind} {commits} behind GitHub and could not update, so answers may be old. "
+              f"See: git -C {root} pull --ff-only", file=sys.stderr)
 
 
 def main(argv=None, env=None):
