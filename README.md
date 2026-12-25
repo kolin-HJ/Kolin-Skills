@@ -182,6 +182,7 @@ Git pins live in `upstream/vendor.json` and CLIs in `upstream/tools.json`. The `
 | Discovery profile (`kolin-skills upstream --profile discovery`) | `find-skills` | Optional |
 | `npx skills` | `agent-browser` | ⌨️ To drive or check a web app. `upstream` also installs its CLI |
 | `npx skills` | `agent-desktop` | ⌨️ To drive or check a native desktop app. `upstream` also installs its CLI. On macOS, grant Accessibility once with `agent-desktop permissions --guide` |
+| `npx skills` | `blood` | 💬 Write, test and ship Blood code (`anomalyco/blood`) |
 | media profile (`kolin-skills upstream --profile media`) | `stageshow`, `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `slideshow`, `reverse-any-video`, `style-sampling` | Optional. Default `upstream` does not install them |
 
 </details>

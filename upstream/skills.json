@@ -4,5 +4,8 @@
   ],
   "vercel-labs/agent-browser": [
     "agent-browser"
+  ],
+  "anomalyco/blood": [
+    "blood"
   ]
 }
