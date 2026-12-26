@@ -41,6 +41,8 @@ For a repo with approved foreground `dev` and `smoke` scripts that honor HOST an
 
 Show the user outcome, the best design from scratch, the smallest viable change, the benchmark and what to cut. Include affected roles, visible behavior, state transitions, ownership, files, boundaries and first slice when relevant. Ask only questions whose answers change the work. Bundle the decisions, recommended option first. Run structure-review on the blueprint and first slice. Wait for approval before copying the pattern.
 
+For a new UI screen, before locking the blueprint, list the ten most common designs and ignore them. In a scratch worktree, build three to five rough throwaway variants behind one local development switcher (entropy switcher). After the user picks one, delete the switcher and the unused variants. Ship the chosen direction in small slices. Throwaway variants never merge.
+
 ## Structure
 
 A blueprint and its first slice get a `structure-review`. Any other diff gets one only when it does one of these:
