@@ -1,0 +1,50 @@
+namespace transcripts
+
+priv fn fixture() -> str {
+    "{\"timestamp\":\"2026-01-01T00:00:00.000Z\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"id\":\"one\"},{\"type\":\"tool_use\",\"name\":\"Read\",\"id\":\"two\"}]}}"
+}
+
+priv fn response() -> str {
+    "{\"timestamp\":\"2026-01-01T00:00:01.000Z\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"one\",\"is_error\":true},{\"type\":\"tool_result\",\"tool_use_id\":\"two\"}]}}"
+}
+
+test "ignore corrupt lines and keep the final unterminated result" {
+    provide { std.sys.MemFs } {
+        let data = std.bytes.Bytes.new()
+        data.push_str("${fixture()}\r\n")
+        data.push_byte(255)
+        data.push_str("\n${response()}")
+        std.sys.Fs.write("a.jsonl", std.bytes.Bytes.into_vec(move data))?
+        assert history("a.jsonl", 1767225600000, 1767225601001)? == "1 1 10000 1000@1767225600000\n"
+    }
+}
+
+test "split records, duplicate results and exclusive end" {
+    provide { std.sys.MemFs } {
+        let padding = " "
+        for _ in 0..19 { padding.push(padding.clone()) }
+        let request = fixture().replace("{\"timestamp\"", "{\"input\":\"$padding🔒\",\"timestamp\"")
+        std.sys.write_text("a", "$request\n${response()}\n${response()}\n")?
+        assert history("a", 1767225600000, 1767225601000)? == "0 0 0\n"
+        assert history("a", 1767225600000, 1767225601001)? == "1 1 10000 1000@1767225600000\n"
+    }
+}
+
+test "pending IDs stay local and incomplete JSON cannot change the totals" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("a", fixture())?
+        std.sys.write_text("b", "${fixture()}garbage\n${response()}")?
+        assert history("a\nb\n", 0, 1767225601001)? == "0 0 0\n"
+    }
+}
+
+test "keep only ten longest calls with latest starts winning ties" {
+    let stats = Stats { start: 0, end: 100 }
+    for i in 0..12 {
+        complete(mut stats, Call { elapsed: 1, start: i.to_i64() }, false)
+    }
+    complete(mut stats, Call { elapsed: 0, start: 20 }, true)
+    assert stats.count == 13 && stats.errors == 1
+    assert stats.longest.len() == 10
+    assert stats.longest[0].start == 2 && stats.longest[9].start == 11
+}

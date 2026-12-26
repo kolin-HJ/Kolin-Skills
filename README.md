@@ -74,6 +74,8 @@ Good to know:
 - **Node older than 22.20:** `install` skips the third-party parts and says so.
 - **Offline:** `install` links what it has and exits with code 1.
 
+For local Bash call counts, error rates and the ten longest calls, see the optional [Claude transcript CLI](bin/transcripts/README.md). It requires a separate Blood build.
+
 ## Install (for agents)
 
 Given this repo's URL and "install this", run these steps in order. Stop at the first failure and read its message.

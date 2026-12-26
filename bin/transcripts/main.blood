@@ -1,0 +1,126 @@
+namespace transcripts
+
+@derive(Copy, Eq, Ord)
+priv struct Call {
+    elapsed: i64,
+    start: i64,
+}
+
+priv struct Stats {
+    start: i64,
+    end: i64,
+    count: u64 = 0,
+    errors: u64 = 0,
+    longest: Vec<Call> = [],
+}
+
+priv fn complete(mut stats: Stats, call: Call, failed: bool) {
+    stats.count += 1
+    if failed { stats.errors += 1 }
+    if stats.longest.len() == 10 {
+        if call <= stats.longest[0] { return }
+        stats.longest[0] = call
+    } else {
+        stats.longest.push(call)
+    }
+    stats.longest.sort()
+}
+
+priv fn record(line: [u8], mut pending: Map<str,i64>, mut stats: Stats) fails { std.json.Bad } {
+    if std.bytes.find(line, 0, line.len, "\"tool_") == line.len { return }
+    let trimmed = std.bytes.trim_ascii(line)
+    let doc = std.json.Cursor.new(trimmed)
+    let .Some(row) = doc.next_doc()? else { return }
+    if row.raw()?.len != trimmed.len { return }
+    let stamp = std.time.parse_rfc3339(row.str_or("timestamp", "")?) ?? std.time.Timestamp { ns: -1000000 }
+    let time = stamp.ns / 1000000
+    if time < stats.start || time >= stats.end { return }
+    let blocks = row.field("message")?.field("content")?
+    while blocks.next_elem()? is .Some(b) {
+        if b.kind()? != .Object { continue }
+        let kind = b.str_or("type", "") ?? ""
+        if kind == "tool_use" && (b.str_or("name", "") ?? "") == "Bash" {
+            let id = b.str_or("id", "") ?? ""
+            if !id.is_empty() { pending.insert(move id, time) }
+        }
+        if kind == "tool_result" {
+            let key = b.str_or("tool_use_id", "") ?? ""
+            if pending.remove(key) is .Some(before) {
+                if time >= before {
+                    complete(mut stats, Call { elapsed: time - before, start: before }, b.bool_or("is_error", false) ?? false)
+                }
+            }
+        }
+    }
+}
+
+priv fn scan(fd: std.os.Fd, mut chunk: std.bytes.Bytes, mut stats: Stats) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.stat_fd(fd)?.kind != .File {
+        fail std.sys.IoError { kind: .Invalid, path: "" }
+    }
+    let pending = Map.new<str,i64>()
+    let tail = std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        let n = std.sys.Fs.read_some_max(fd, mut chunk, 262144)?
+        if n == 0 { break }
+        let data = chunk.view_of()
+        let i: u64 = 0
+        while i < n {
+            let j = std.bytes.find_byte(data, i, n, '\n')
+            if j == n {
+                tail.push_bytes(data[i..j])
+            } else if tail.is_empty() {
+                record(data[i..j], mut pending, mut stats) ?? ()
+            } else {
+                tail.push_bytes(data[i..j])
+                record(tail.view_of(), mut pending, mut stats) ?? ()
+                tail.clear()
+            }
+            i = j + 1
+        }
+    }
+    if !tail.is_empty() { record(tail.view_of(), mut pending, mut stats) ?? () }
+}
+
+priv fn history(paths: str, start: i64, end: i64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let stats = Stats { start: start, end: end }
+    let chunk = std.bytes.Bytes.with_capacity(262144)
+    for path in paths.lines() {
+        if path.is_empty() { continue }
+        let fd = std.sys.Fs.open(path, .ReadNonBlockNoFollow)?
+        let result = try scan(fd, mut chunk, mut stats)
+        std.sys.Fs.close(move fd)?
+        result?
+    }
+    let rate = stats.errors * 10000 / std.num.max(stats.count, 1)
+    let result = "${stats.count} ${stats.errors} $rate"
+    for i in 0..stats.longest.len() {
+        let call = stats.longest[stats.longest.len() - i - 1]
+        result.push(" ${call.elapsed}@${call.start}")
+    }
+    result.push("\n")
+    result
+}
+
+priv fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let args = std.os.args()
+    if args.len() != 2 { return 2 }
+    let start = std.num.parse_i64(args[0])?
+    let end = std.num.parse_i64(args[1])?
+    if start < 0 || end <= start { return 2 }
+    let paths = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+    std.sys.Stdio.write_out(history(paths, start, end)?)?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    let status = run() catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow { .. } => 2,
+    }
+    if status == 1 { std.sys.Stdio.eprintln("Unable to read transcripts or write summary") }
+    if status == 2 { std.sys.Stdio.eprintln("Usage: transcripts START_MS END_MS < paths") }
+    status
+}
