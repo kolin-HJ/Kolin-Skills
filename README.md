@@ -152,6 +152,7 @@ A skill starts in one of three ways:
 |---|---|---|
 | `blood-fit` | 📜 | Prefer Blood for new standalone tools, prototypes and benchmarks. Keep existing stacks and require measured wins for replacements. [Install Blood](https://blood-lang.org/) separately. |
 | `pstack-local` | 💬 | Maps pstack Cursor tool names to Claude Code, Codex, Cursor, Grok Bot and Antigravity |
+| `blood-browser` | 💬 | Reads public pages, extracts data and takes quick screenshots. `upstream` installs the CLI. Use Chrome for sign-ins and visual checks. |
 | `ui-bar` | 💬 | Kolin's UI and UX quality bar: 390/1440 px proof, mobile cards for tables, 44 px tap targets, tokens only, library picks and craft bar |
 | `repo-standard` | ⌨️ | My 7-pillar deterministic-engineering bar and repo audit (Codebase Shape, Static Analysis, Testing, Formal Methods, Runtime, Feedback Loop, Agent Judgment): audit → acceptance criteria → phased implementation |
 | `full-send` | ⌨️ "full send" | Takes a task all the way to a green, proven PR that is ready to merge, then stops. It never merges |

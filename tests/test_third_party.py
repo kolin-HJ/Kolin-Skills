@@ -117,7 +117,7 @@ class PinnedCliTests(unittest.TestCase):
 
     def test_repo_manifest_pins_exact_versions(self):
         pins = third_party.npm_tool_pins(REPO)
-        self.assertEqual(set(pins), {"agent-browser", "agent-desktop", "hyperframes"})
+        self.assertEqual(set(pins), {"@context-dot-dev/blood-browser", "agent-browser", "agent-desktop", "hyperframes"})
         for version in pins.values():
             self.assertRegex(version, r"^\d+\.\d+\.\d+$")
 
