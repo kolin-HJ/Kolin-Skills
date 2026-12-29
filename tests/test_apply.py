@@ -420,14 +420,24 @@ class ApplyTests(unittest.TestCase):
     def test_importing_an_npx_skill_declares_it_instead_of_copying_it(self):
         installed = self.home / ".agents/skills/from-npx"
         self.write_skill(installed)
+        pinned = self.home / ".agents/skills/agent-browser"
+        self.write_skill(pinned)
         (self.home / ".agents/.skill-lock.json").write_text(
-            json.dumps({"skills": {"from-npx": {"source": "someone/skills"}}}))
+            json.dumps({"skills": {
+                "from-npx": {"source": "someone/skills", "commit": "d39719a60cc463f507bec94c362b15b2bdd08a4e"},
+                "agent-browser": {"source": "vercel-labs/agent-browser", "ref": "v0.45.1", "commit": "d0f06133e8e30f699c6ac7d435e4dd04c899beea"},
+            }}))
         self.assertEqual(self.run_cli("apply").returncode, 0)
         self.assertEqual(self.run_cli("apply", "--check").returncode, 1)
-        imported = self.run_cli("import", str(installed))
-        self.assertEqual(imported.returncode, 0, imported.stderr)
-        self.assertEqual(json.loads((self.repo / "upstream/skills.json").read_text()), {"someone/skills": ["from-npx"]})
+        for path in [installed, pinned]:
+            imported = self.run_cli("import", str(path))
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+        self.assertEqual(json.loads((self.repo / "upstream/skills.json").read_text()), {
+            "someone/skills": ["from-npx"],
+            "vercel-labs/agent-browser@v0.45.1": ["agent-browser"],
+        })
         self.assertFalse((self.repo / "skills/from-npx").exists())
+        self.assertFalse((self.repo / "skills/agent-browser").exists())
         self.assertEqual(self.run_cli("apply", "--check").returncode, 0)
 
     def test_import_refuses_a_name_the_repo_already_has(self):
