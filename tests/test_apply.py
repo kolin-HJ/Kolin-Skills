@@ -46,6 +46,10 @@ class ApplyTests(unittest.TestCase):
             self.assertEqual((self.home / relative).read_text(), "edited in the repo\n", relative)
         skill = self.home / ".claude/skills/full-send/SKILL.md"
         self.assertEqual(skill.resolve(), (self.repo / "skills/full-send/SKILL.md").resolve())
+        for harness in (".agents", ".claude", ".cursor"):
+            browser = self.home / harness / "skills/blood-browser/SKILL.md"
+            self.assertTrue(browser.is_file(), harness)
+            self.assertEqual(browser.resolve(), (self.repo / "skills/blood-browser/SKILL.md").resolve())
 
     def test_apply_drops_overrides_for_retired_skills_and_keeps_the_rest(self):
         settings = self.home / ".claude/settings.json"

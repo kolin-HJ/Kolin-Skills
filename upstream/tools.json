@@ -1,5 +1,6 @@
 {
   "npm": {
+    "@context-dot-dev/blood-browser": "0.1.1",
     "agent-browser": "0.43.0",
     "agent-desktop": "1.3.1",
     "hyperframes": "0.9.86"

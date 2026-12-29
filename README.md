@@ -74,6 +74,8 @@ Good to know:
 - **Node older than 22.20:** `install` skips the third-party parts and says so.
 - **Offline:** `install` links what it has and exits with code 1.
 
+For local Bash call counts, error rates and the ten longest calls, see the optional [Claude transcript CLI](bin/transcripts/README.md). It requires a separate Blood build.
+
 ## Install (for agents)
 
 Given this repo's URL and "install this", run these steps in order. Stop at the first failure and read its message.
@@ -148,8 +150,10 @@ A skill starts in one of three ways:
 
 | Skill | Starts | What it does |
 |---|---|---|
+| `blood-fit` | 📜 | Prefer Blood for new standalone tools, prototypes and benchmarks. Keep existing stacks and require measured wins for replacements. [Install Blood](https://blood-lang.org/) separately. |
 | `pstack-local` | 💬 | Maps pstack Cursor tool names to Claude Code, Codex, Cursor, Grok Bot and Antigravity |
-| `ui-bar` | 💬 | Kolin's UI and UX quality bar: 390/1440 px proof, mobile cards for tables, 44 px tap targets, tokens only, library picks and craft bar |
+| `blood-browser` | 💬 | Reads public pages, extracts data and takes quick screenshots. `upstream` installs the CLI. Use Chrome for sign-ins and visual checks. |
+| `ui-bar` | 💬 | Kolin's UI and UX quality bar: calm screens, kept place, settled states, 390/1440 px proof, and four on-demand references for flows, operational screens, states and review |
 | `repo-standard` | ⌨️ | My 7-pillar deterministic-engineering bar and repo audit (Codebase Shape, Static Analysis, Testing, Formal Methods, Runtime, Feedback Loop, Agent Judgment): audit → acceptance criteria → phased implementation |
 | `full-send` | ⌨️ "full send" | Takes a task all the way to a green, proven PR that is ready to merge, then stops. It never merges |
 | `local-supabase` | 💬 "start a local database" | Runs a local Supabase or Postgres for each checkout, never in Docker |
@@ -182,6 +186,7 @@ Git pins live in `upstream/vendor.json` and CLIs in `upstream/tools.json`. The `
 | Discovery profile (`kolin-skills upstream --profile discovery`) | `find-skills` | Optional |
 | `npx skills` | `agent-browser` | ⌨️ To drive or check a web app. `upstream` also installs its CLI |
 | `npx skills` | `agent-desktop` | ⌨️ To drive or check a native desktop app. `upstream` also installs its CLI. On macOS, grant Accessibility once with `agent-desktop permissions --guide` |
+| `npx skills` | `blood` | 💬 Write, test and ship Blood code (`anomalyco/blood`) |
 | media profile (`kolin-skills upstream --profile media`) | `stageshow`, `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `slideshow`, `reverse-any-video`, `style-sampling` | Optional. Default `upstream` does not install them |
 
 </details>

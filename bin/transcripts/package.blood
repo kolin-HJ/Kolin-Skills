@@ -1,0 +1,5 @@
+Package {
+    name: "transcripts"
+    entry: "transcripts.main"
+    caps: [.Fs, .Env, .Stdio]
+}
