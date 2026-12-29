@@ -164,6 +164,7 @@ A skill starts in one of three ways:
 | `structure-review` | ⌨️ / 📜 | Read-only structure review of a blueprint, first slice, diff or folder. The [structure route](docs/workflows.md#structure) sends blueprints and risky diffs here |
 | `hydrojug-untangle` | ⌨️ `/hydrojug-untangle` | Untangles only the files I name or the current diff, never the whole repo. Inspired by [caldoai `untangle-codebase`](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md) (MIT) |
 | `hj-brain` | 💬 | Queries HydroJug architecture, contracts and business rules through the `hj-brain` CLI |
+| `leverage-engineer` | 💬 | Operating mode for substantive work: aim at the outcome and its binding constraint, pull the highest lever, use context before asking, execute and self-check, turn repeats into tested systems, and label known vs inferred |
 
 **The method** is the global policy. pstack stays vendored. `apply` auto-starts only `architect`, `how`, `statechart` and `thermo-nuclear-code-quality-review`. Other pstack and cursor-team-kit skills stay in `~/.agents/vendor/cursor-plugins/` and are read by path.
 
