@@ -1,12 +1,12 @@
 {
   "discovery": {
-    "vercel-labs/skills": ["find-skills"]
+    "vercel-labs/skills@v1.13.1": ["find-skills"]
   },
   "media": {
-    "benjitaylor/skills": [
+    "benjitaylor/skills@stageshow-v1.1.1": [
       "stageshow"
     ],
-    "heygen-com/hyperframes": [
+    "heygen-com/hyperframes@v0.10.81": [
       "hyperframes",
       "hyperframes-cli",
       "hyperframes-registry",

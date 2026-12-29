@@ -30,7 +30,7 @@ class InstructionBudgetTests(unittest.TestCase):
 
     def test_media_profile_declares_the_seven_hyperframes_skills(self):
         profiles = json.loads((REPO / "upstream/profiles.json").read_text())
-        skills = profiles["media"]["heygen-com/hyperframes"]
+        skills = profiles["media"]["heygen-com/hyperframes@v0.10.81"]
         self.assertEqual(len(skills), 7)
         self.assertIn("hyperframes", skills)
 
