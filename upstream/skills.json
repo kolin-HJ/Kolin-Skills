@@ -1,11 +1,11 @@
 {
-  "vercel-labs/agent-desktop": [
+  "vercel-labs/agent-desktop@v1.4.1": [
     "agent-desktop"
   ],
-  "vercel-labs/agent-browser": [
+  "vercel-labs/agent-browser@v0.45.1": [
     "agent-browser"
   ],
-  "anomalyco/blood": [
+  "anomalyco/blood@v0.0.26": [
     "blood"
   ]
 }
