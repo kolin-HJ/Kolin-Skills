@@ -217,6 +217,8 @@ def import_into_repo(raw):
         manifest_file = REPO / "upstream/skills.json"
         manifest = json.loads(manifest_file.read_text())
         source = locked[path.name]["source"]
+        if locked[path.name].get("ref"):
+            source += "@" + locked[path.name]["ref"]
         manifest.setdefault(source, []).append(path.name)
         manifest_file.write_text(json.dumps(manifest, indent=2) + "\n")
         print(f"listed {path.name} under {source} in upstream/skills.json")
